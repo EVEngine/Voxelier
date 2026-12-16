@@ -1,0 +1,16 @@
+/**
+@mainpage Voxelier
+程序化体素艺术 · Programmable voxel art
+
+- @ref user_zh
+- @ref dev_zh
+- @ref scope_zh
+- @ref user_en
+- @ref dev_en
+- @ref scope_en
+
+@section api C++ API
+- @ref voxelier::compile
+- @ref voxelier::write_vox
+- @ref voxelier::read_vox
+*/

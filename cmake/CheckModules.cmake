@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.24)
+load_cache("${engine_build}" READ_WITH_PREFIX actual_
+    EVE_ENABLED_MODULES EVENGINE_BUILD_HOST EVENGINE_BUILD_DEMO BUILD_TESTING)
+list(SORT actual_EVE_ENABLED_MODULES)
+if(NOT "${actual_EVE_ENABLED_MODULES}" STREQUAL "${expected}")
+    message(FATAL_ERROR "Expected ${expected} but EVEngine configured ${actual_EVE_ENABLED_MODULES}")
+endif()
+if(actual_EVENGINE_BUILD_HOST OR actual_EVENGINE_BUILD_DEMO OR actual_BUILD_TESTING)
+    message(FATAL_ERROR "Unexpected host, demo or engine tests")
+endif()
+list(LENGTH expected count)
+message(STATUS "Verified ${count} EVEngine modules")

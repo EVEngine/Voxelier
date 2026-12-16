@@ -1,0 +1,8 @@
+string(RANDOM LENGTH 12 key)
+set(out "${CMAKE_CURRENT_BINARY_DIR}/cabin-${key}.vox")
+execute_process(COMMAND "${cli}" build "${recipe}" "${out}" OUTPUT_VARIABLE built COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${cli}" inspect "${out}" OUTPUT_VARIABLE inspected COMMAND_ERROR_IS_FATAL ANY)
+if(NOT built STREQUAL inspected OR NOT built MATCHES "24,20,20" OR NOT built MATCHES "3426" OR NOT built MATCHES "colors.:9")
+    message(FATAL_ERROR "Cabin round trip failed: ${built} / ${inspected}")
+endif()
+file(REMOVE "${out}")
