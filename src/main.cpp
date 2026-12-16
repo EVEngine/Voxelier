@@ -1,5 +1,8 @@
 #include "voxelier/studio.hpp"
 #include "voxelier/surface.hpp"
+#ifdef VOXELIER_SURFACE
+#include "render.hpp"
+#endif
 #include <charconv>
 #include <filesystem>
 #include <fstream>
@@ -53,6 +56,9 @@ void usage()
     std::cerr << "voxelier build recipe.nut output.vox | edit input.vox edit.nut output.vox\n"
                  "         inspect input.vox | extract scene.vox index output.vox | pack output.vox a.vox b.vox ...\n";
 #ifdef VOXELIER_SURFACE
+    std::cerr << "         render input.vox --output view.png [--renderer preview|pathtrace] [--device auto|cpu|gpu]\n"
+                 "             [--views iso,front,top] [--size 512] [--samples 64] [--sun 1.35] [--sky 0.56] "
+                 "[--exposure 1] [--denoise on|off] [--bloom 0.085]\n";
     std::cerr << "         surface input.vox output.obj\n";
 #endif
 }
@@ -62,6 +68,10 @@ int main(int argc, char **argv)
     try
     {
         std::string_view cmd = argc > 1 ? argv[1] : "";
+#ifdef VOXELIER_SURFACE
+        if (cmd == "render")
+            return render(argc, argv);
+#endif
         Model m;
         if (cmd == "build" && argc == 4)
         {

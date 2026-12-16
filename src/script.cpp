@@ -75,7 +75,7 @@ Model script(std::istream &input, Model initial)
     sq_pushroottable(vm);
     for (auto name : {"size",      "color",    "mode",  "select",  "all",      "clear",  "box",    "sphere",
                       "ellipsoid", "cylinder", "cone",  "line",    "curve",    "rotate", "mirror", "extrude",
-                      "paint",     "gradient", "shade", "outline", "quantize", "emit"})
+                      "paint",     "gradient", "shade", "outline", "quantize", "emit",   "metal",  "glass"})
     {
         sq_pushstring(vm, name, -1);
         sq_pushstring(vm, name, -1);

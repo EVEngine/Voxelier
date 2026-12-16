@@ -57,3 +57,26 @@ emit(2,70,1);
 可用 inspect 查看多模型，再用 extract scene.vox 0 part.vox 提取零基索引的局部模型。提取保留颜色和 MATL，忽略实例变换、图层、显示顺序、相机与其他场景信息。直接编辑带场景元数据的文件将报错。
 pack pair.vox a.vox b.vox 创建同调色板、同材质的模型包，最多 256 个模型，合计最多 1048576 个体素。读取 MAIN 内容上限 64 MiB。
 完整引擎构建还支持 surface input.vox output.obj，输出无颜色的外露面，不保留发光。旧版文本配方见 examples/cabin.txt。
+
+## 无窗口渲染
+
+使用完整引擎构建。命令行不需要显示窗口。将示例中的 night.vox 放在当前目录。
+
+```powershell
+./voxelier.exe render night.vox --renderer pathtrace --device gpu --size 1024 --samples 512 --view three-quarter --sun 0.34 --sky 0.13 --bloom 0.11 --output lighthouse.png
+./voxelier.exe render day.vox --views front,back,left,right,top,iso --output day.png
+```
+
+多视图会在扩展名前添加视角名（例如 day-front.png）。仅接受单个本地模型，含场景元数据的文件请先 extract。输出目录需存在，已有文件不会覆盖。
+
+| 参数 | 含义 |
+| --- | --- |
+| --renderer | preview 默认 8 次采样，短程环境遮蔽。pathtrace 默认 64 次采样，最多 8 段路径 |
+| --device | auto 优先 Vulkan，失败时使用 CPU。cpu 或 gpu 强制对应后端 |
+| --size / --samples | 正方形 PNG 边长 16–2048 像素。每像素 1–4096 次采样 |
+| --view / --views | 正交视图 iso、three-quarter、front、back、left、right、top、bottom，逗号分隔 |
+| --sun / --sky | 太阳光和环境光倍率 0–16。均为零时可单独观察发光材质 |
+| --exposure | 线性色调映射前倍率 0.01–16 |
+| --denoise / --bloom | on 或 off 控制保边降噪，辉光强度 0–1，设为 0 关闭 |
+
+脚本用 metal(id,roughness) 和 glass(id,roughness) 设置金属与玻璃，粗糙度取整数 0–100。每个色号仅一种材质。玻璃采用固定折射率 1.5，阴影射线把玻璃当作遮挡物，不计算焦散。发光材质可照亮其他表面，辉光属于后处理。局部光源采样有亮度限制。算法不复刻 MagicaVoxel 的色调映射或摄影机设置。

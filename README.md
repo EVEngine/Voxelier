@@ -35,7 +35,7 @@ build/core/Release/voxelier.exe. Choose a fresh output filename each time.
 Trusted Squirrel scripts can draw solids and curves, apply Boolean operations,
 transform selections, colour surfaces and quantize palettes. Use
 `emit(16,100,2)` for an emissive palette entry. MagicaVoxel 0.99.7.2
-recognizes the generated MATL properties. The standalone CLI does not render light.
+recognizes the generated MATL properties. The engine-enabled CLI renders directly from the voxel grid.
 
 Read VOX 150/200, extract local models and write single models or PACK files.
 See the [command reference](docs/en/usr/start.md) for limits and the
@@ -47,7 +47,14 @@ Scripts execute locally without a time or memory sandbox.
 
 See [开发指南](docs/dev/build.md) or [integration build](docs/en/dev/build.md).
 The default configuration builds EVEngine from a submodule. Its surface
-export uses the EVEngine CPU face decoder. The renderer is not connected yet.
+export uses the EVEngine CPU face decoder. For headless rendering build the voxelier target with the default engine configuration.
+The Vulkan SDK with glslc enables GPU tracing. The shader is embedded in the executable.
+CPU tracing uses the same source. The core-only build excludes both renderers.
+
+```sh
+voxelier render night.vox --renderer pathtrace --samples 128 --size 768 --output lamp.png
+voxelier render day.vox --views iso,front,top --output views.png
+```
 Use `voxelier surface cabin.vox cabin.obj` for uncoloured Z-up quads.
 
 Build the bilingual site without submodules using Doxygen:

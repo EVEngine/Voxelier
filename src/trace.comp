@@ -1,0 +1,25 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x=8,local_size_y=8) in;
+layout(push_constant) uniform Settings {
+ ivec4 dims;
+ ivec4 pass;
+ vec4 center;
+ vec4 toward;
+ vec4 right;
+ vec4 up;
+} p;
+layout(std430,binding=0) readonly buffer Volume {uint grid[];};
+layout(std430,binding=1) readonly buffer Resources {vec4 data[];};
+layout(std430,binding=2) buffer Image {vec4 pixels[];};
+#include "trace.inc"
+void main(){
+ ivec2 pixel=ivec2(gl_GlobalInvocationID.xy);
+ int edge=p.dims.w;
+ if(pixel.x>=edge||pixel.y>=edge)return;
+ int idx=pixel.x+pixel.y*edge;
+ vec3 total=vec3(0);
+ if(p.pass.x!=0){total=pixels[idx].xyz;guide=pixels[idx].w;}
+ for(int s=0;s<p.pass.y;++s)total+=samplePixel(pixel.x,pixel.y,p.pass.x+s);
+ pixels[idx]=vec4(total,guide);
+}

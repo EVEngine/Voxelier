@@ -120,6 +120,23 @@ void Studio::command(const std::string &name, const Args &a)
         model.rgba[a[0] - 1] = 0xff000000u | (rgb >> 16) | (rgb & 0xff00) | ((rgb & 255) << 16);
         return;
     }
+    if (name == "metal" || name == "glass")
+    {
+        count(2);
+        valid(a[0]);
+        need(a[1] >= 0 && a[1] <= 100, "roughness must be 0..100");
+        auto &mat = model.materials[a[0]];
+        mat = {{"_type", "_" + name}, {"_rough", a[1] == 100 ? "1" : "0." + std::to_string(100 + a[1]).substr(1)}};
+        if (name == "metal")
+            mat["_metal"] = "1";
+        else
+        {
+            mat["_trans"] = "1";
+            mat["_ior"] = "0.5";
+            mat["_ri"] = "1.5";
+        }
+        return;
+    }
     if (name == "emit")
     {
         count(3);

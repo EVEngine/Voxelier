@@ -43,3 +43,26 @@ Use integer arguments and zero-based inclusive Z-up coordinates. Axis constants 
 Read VOX 150/200 with default or explicit palettes. Write VOX 150. Use inspect then extract scene.vox 0 part.vox for a zero-based local model. Extraction retains MATL and colours but drops scene transforms, instances, layers, display order and cameras. Direct editing rejects side metadata.
 Use pack pair.vox a.vox b.vox with identical palettes and materials. Limit 256 models, 1048576 total cells and 64 MiB of MAIN content.
 Engine builds also offer surface input.vox output.obj for uncoloured exposed faces without emission. Legacy text recipes remain supported, see examples/cabin.txt.
+
+## Headless rendering
+
+Use the engine-enabled build and the night.vox from the walkthrough.
+
+```sh
+./voxelier render night.vox --renderer pathtrace --device gpu --size 1024 --samples 512 --view three-quarter --sun 0.34 --sky 0.13 --bloom 0.11 --output lighthouse.png
+./voxelier render day.vox --views front,back,left,right,top,iso --output day.png
+```
+
+Multi-view output adds a suffix such as day-front.png. Use extract first on scenes. Output directories must exist and files must be new.
+
+| Option | Behaviour |
+| --- | --- |
+| --renderer | preview uses short-range ambient occlusion and defaults to 8 samples. pathtrace uses up to 8 path segments and defaults to 64 samples |
+| --device | auto tries Vulkan then CPU. cpu and gpu require that backend |
+| --size / --samples | 16–2048 square pixels, 1–4096 trials per pixel |
+| --view / --views | Orthographic iso, three-quarter, front, back, left, right, top, bottom. Separate names with commas |
+| --sun / --sky | 0–16 each. Set both to zero to isolate emission |
+| --exposure | 0.01–16 multiplier before tone mapping |
+| --denoise / --bloom | Edge-aware filter on or off. Bloom 0–1 with 0 disabling it |
+
+Use metal(id,roughness) or glass(id,roughness) with integer roughness 0–100. Each index holds one material. Glass has fixed IOR 1.5, opaque shadow rays and no caustics. Emitter lighting is sampled separately from post-process glow. Local light weights are bounded. Camera and tone mapping differ from MagicaVoxel.

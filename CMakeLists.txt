@@ -44,3 +44,37 @@ if(VOXELIER_WITH_EVENGINE)
         add_test(NAME surface COMMAND surface_tests)
     endif()
 endif()
+
+if(VOXELIER_WITH_EVENGINE)
+    # Use the engine material model and its pinned GLM and stb headers.
+    add_dependencies(voxelier voxelier_engine-configure)
+    target_sources(voxelier PRIVATE src/render.cpp)
+    target_include_directories(voxelier PRIVATE "${engine}/src/modules"
+        "${engine}/third-party/glm" "${engine}/third-party/DungeonTemplateLibrary/include"
+        "${engine}/third-party/DungeonTemplateLibrary/include/DTL/ThirdParty/STB")
+    if(MSVC)
+        target_compile_options(voxelier PRIVATE /utf-8)
+    endif()
+    find_package(Vulkan QUIET COMPONENTS glslc)
+    if(Vulkan_FOUND AND TARGET Vulkan::glslc)
+        set(spirv "${CMAKE_CURRENT_BINARY_DIR}/voxelier_spirv.inc")
+        add_custom_command(OUTPUT "${spirv}"
+            COMMAND Vulkan::glslc -O --target-env=vulkan1.1 -mfmt=num
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/trace.comp" -o "${spirv}"
+            DEPENDS src/trace.comp src/trace.inc VERBATIM)
+        target_sources(voxelier PRIVATE src/gpu.cpp "${spirv}")
+        target_include_directories(voxelier PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+        target_compile_definitions(voxelier PRIVATE VOXELIER_VULKAN)
+        target_link_libraries(voxelier PRIVATE Vulkan::Headers ${CMAKE_DL_LIBS})
+    endif()
+endif()
+if(BUILD_TESTING AND VOXELIER_WITH_EVENGINE)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME render_cpu COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/render.py"
+        "$<TARGET_FILE:voxelier>" "${CMAKE_CURRENT_SOURCE_DIR}/examples/materials.nut" cpu)
+    option(VOXELIER_TEST_GPU "Require a working Vulkan 1.1 device for CTest" OFF)
+    if(VOXELIER_TEST_GPU)
+        add_test(NAME render_gpu COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/render.py"
+            "$<TARGET_FILE:voxelier>" "${CMAKE_CURRENT_SOURCE_DIR}/examples/materials.nut" gpu)
+    endif()
+endif()
