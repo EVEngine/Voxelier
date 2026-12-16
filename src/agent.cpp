@@ -142,6 +142,10 @@ const std::map<std::string, Tool> tools = {
      {"Render an inline clip to a new transparent PNG atlas, row major, stable camera. See catalog.",
       {"clip", "view", "size", "columns", "output"}}},
 #endif
+    {"voxelier_iterate",
+     {"Reconstruct a front/right/back/left sheet and optimize visible depth and colors against four unlit renders. "
+      "Returns accepted and rejected trials. Steps 1..6.",
+      {"source", "category", "edge", "steps", "output"}}},
     {"voxelier_author",
      {"Build VOX from 2x2 front/right/back/left sheet with flat background. Returns alignment, view IoU, inferred "
       "materials and named part counts. Category guides heuristics.",
@@ -241,7 +245,7 @@ Json list()
                 props[k]["enum"] = {"character", "building", "plant", "prop"};
             if (k == "edge")
                 props[k] = {{"type", "integer"}, {"minimum", 16}, {"maximum", 96}};
-            if (k == "source" && id == "voxelier_author")
+            if (k == "source" && (id == "voxelier_author" || id == "voxelier_iterate"))
                 props[k]["description"] = "Local PNG or JPEG turnaround sheet";
             if (k == "axis")
                 props[k]["enum"] = {"front", "back", "left", "right", "top", "bottom"};
@@ -349,12 +353,13 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
         require(a.contains(k), "missing " + k);
     if (id == "voxelier_catalog")
         return catalog();
-    if (id == "voxelier_author" || id == "voxelier_part")
+    if (id == "voxelier_author" || id == "voxelier_iterate" || id == "voxelier_part")
     {
         Model m;
         Json stats;
-        if (id == "voxelier_author")
-            stats = author(resolve(a.at("source"), "image"), a.at("category"), integer(a.at("edge"), 16, 96), m);
+        if (id == "voxelier_author" || id == "voxelier_iterate")
+            stats = author(resolve(a.at("source"), "image"), a.at("category"), integer(a.at("edge"), 16, 96), m,
+                           id == "voxelier_iterate" ? integer(a.at("steps"), 1, 6) : 0);
         else
         {
             m = load(resolve(a.at("source"))).model;
@@ -584,11 +589,15 @@ Json rpc(const fs::path &root, const std::string &line, bool &ready)
 int agent(int argc, char **argv)
 {
     std::string cmd = argv[1];
-    if (cmd == "author" || cmd == "part")
+    if (cmd == "author" || cmd == "iterate" || cmd == "part")
     {
-        require(argc == 6, "expected author sheet.png out.vox category edge or part source out.vox category label");
+        require(argc == (cmd == "iterate" ? 7 : 6),
+                "expected iterate sheet.png out.vox category edge steps, author sheet.png out.vox category edge or "
+                "part source out.vox category label");
         Json a = {{"source", argv[2]}, {"output", argv[3]}, {"category", argv[4]}};
-        if (cmd == "author")
+        if (cmd == "iterate")
+            a["steps"] = parse(argv[6]);
+        if (cmd == "author" || cmd == "iterate")
             a["edge"] = parse(argv[5]);
         else
             a["label"] = argv[5];

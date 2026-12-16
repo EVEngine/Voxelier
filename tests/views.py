@@ -79,7 +79,38 @@ def reconstruct():
         assert not (root/"bad.vox").exists()
 
 
+def feedback():
+    # Known 16-cube with four full-height chamfers. Orthographic masks alone
+    # cannot distinguish this geometry from a solid cube.
+    truth = {(x,y,z) for x in range(16) for y in range(16) for z in range(16)
+             if x not in (0,15) or y not in (0,15)}
+    def pixel(u,v):
+        x = u%24-4
+        z = 19-v%24
+        if not (0 <= x < 16 and 0 <= z < 16):
+            return bytes([255]*3)
+        view = 2*(v//24)+u//24
+        ray = ((x,t,z) if view % 2 == 0 else (15-t,x,z) for t in range(16))
+        hit = next(p for p in ray if p in truth)
+        return bytes([25,180,30] if hit[0] in (0,15) else [220,30,50])
+    rows = b"".join(b"\0"+b"".join(pixel(x,y) for x in range(48)) for y in range(48))
+    header = struct.pack(">IIBBBBB",48,48,8,2,0,0,0)
+    (root/"corners.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",header)+
+                                    chunk(b"IDAT",zlib.compress(rows))+chunk(b"IEND",b""))
+    run("author","corners.png","cube.vox","building","16")
+    assert len(cells("cube.vox")) == 4096
+    result = run("iterate","corners.png","fit.vox","building","16","6")
+    assert cells("fit.vox") == truth
+    trace = result["feedback"]
+    assert trace["before"]["rgbMAE"] > trace["after"]["rgbMAE"] == 0
+    assert trace["accepted"] == 1 and not trace["trials"][-1]["accepted"]
+    for invalid in ("0","7"):
+        run("iterate","corners.png","invalid.vox","building","16",invalid,fail=True)
+        assert not (root/"invalid.vox").exists()
+
+
 with tempfile.TemporaryDirectory() as folder:
     root=Path(folder)
     background()
+    feedback()
     reconstruct()

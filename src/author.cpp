@@ -209,6 +209,216 @@ Json parts(const Model &m, const std::string &kind)
         ++counts[semantic(m, kind, p, id)];
     return counts;
 }
+// Unlit orthographic rendering in registered coordinates. Front and right
+// see the lowest Y and highest X respectively. Back and left are already flipped.
+struct RayHit
+{
+    Point p{};
+    int depth = 256, count = 0;
+};
+using Frames = std::array<std::vector<RayHit>, 4>;
+Frames renderRegistered(const Model &m)
+{
+    Frames f;
+    auto [w, d, h] = m.size;
+    for (int j = 0; j < 4; ++j)
+        f[j].resize((j % 2 ? d : w) * h);
+    for (auto &[p, id] : m.cells)
+    {
+        auto [x, y, z] = p;
+        int depths[] = {y, w - 1 - x, d - 1 - y, x};
+        for (int j = 0; j < 4; ++j)
+        {
+            auto &hit = f[j][j % 2 ? z * d + y : z * w + x];
+            ++hit.count;
+            if (depths[j] < hit.depth)
+            {
+                hit.depth = depths[j];
+                hit.p = p;
+            }
+        }
+    }
+    return f;
+}
+int difference(int a, int b)
+{
+    int sum = 0;
+    for (int k = 0; k < 24; k += 8)
+        sum += std::abs(((a >> k) & 255) - ((b >> k) & 255));
+    return sum;
+}
+struct Evidence
+{
+    std::vector<int> colors;
+    bool thick = true;
+};
+using Observations = std::map<Point, Evidence>;
+Observations visible(const Frames &frames, const std::vector<Tile> &tiles)
+{
+    Observations points;
+    for (int j = 0; j < 4; ++j)
+        for (size_t i = 0; i < frames[j].size(); ++i)
+        {
+            auto &hit = frames[j][i];
+            if (!hit.count)
+                continue;
+            auto &p = points[hit.p];
+            p.thick &= hit.count > 2;
+            int c = tiles[j].grid[i];
+            if (c >= 0)
+                p.colors.push_back(c);
+        }
+    return points;
+}
+Json measure(const Model &m, const Frames &frames, const std::vector<Tile> &tiles)
+{
+    Json report;
+    double total = 0;
+    for (int j = 0; j < 4; ++j)
+    {
+        int n = 0, error = 0;
+        for (size_t i = 0; i < frames[j].size(); ++i)
+        {
+            auto &hit = frames[j][i];
+            int target = tiles[j].grid[i];
+            if (target < 0 || !hit.count)
+                continue;
+            ++n;
+            error += difference(m.rgba[m.cells.at(hit.p) - 1] & 0xffffff, target);
+        }
+        double mae = n ? double(error) / (3 * n) : 255.;
+        report["views"][names[j]] = mae;
+        total += mae;
+    }
+    report["rgbMAE"] = total / 4;
+    return report;
+}
+void fitSurfaces(Model &m, const std::vector<Tile> &tiles, int steps, Json &report)
+{
+    auto frames = renderRegistered(m);
+    auto current = measure(m, frames, tiles);
+    auto &trace = report["feedback"];
+    trace["before"] = current;
+    trace["trials"] = Json::array();
+    std::set<int> palette;
+    for (auto &[p, id] : m.cells)
+        palette.insert(id);
+    int accepted = 0;
+    for (int pass = 0; pass < steps; ++pass)
+    {
+        auto observations = visible(frames, tiles);
+        bool improved = false;
+        for (std::string mode : {"corners", "supported", "paint", "single"})
+        {
+            bool carve = mode == "corners" || mode == "supported";
+            Model candidate = m;
+            int removed = 0, painted = 0;
+            if (carve)
+            {
+                // Resolve conflicting projections by exposing separate surfaces.
+                // Only shave convex corners with solid support behind both faces.
+                for (auto &[p, e] : observations)
+                {
+                    if (!e.thick || e.colors.size() != 2 || difference(e.colors[0], e.colors[1]) < 96)
+                        continue;
+                    int neighbors[2]{};
+                    bool supported = true;
+                    for (int axis : {0, 1})
+                        for (int dir : {-1, 1})
+                        {
+                            Point q = p;
+                            q[axis] += dir;
+                            if (candidate.cells.contains(q))
+                            {
+                                ++neighbors[axis];
+                                // Moving along X exposes a side ray, moving along Y a front/back ray.
+                                int view = axis == 0 ? (dir > 0 ? 3 : 1) : (dir > 0 ? 0 : 2);
+                                int target = tiles[view].grid[p[2] * m.size[1 - axis] + p[1 - axis]];
+                                if (auto it = observations.find(q); it != observations.end())
+                                    for (int c : it->second.colors)
+                                        if (target < 0 || difference(c, target) > 48)
+                                            supported = false;
+                            }
+                        }
+                    if (neighbors[0] == 1 && neighbors[1] == 1 && (mode != "supported" || supported))
+                    {
+                        candidate.cells.erase(p);
+                        ++removed;
+                    }
+                }
+                if (!removed)
+                    continue;
+            }
+            auto next = carve ? renderRegistered(candidate) : frames;
+            bool valid = true;
+            for (int j = 0; j < 4; ++j)
+                for (size_t i = 0; i < frames[j].size(); ++i)
+                    if (bool(frames[j][i].count) != bool(next[j][i].count))
+                        valid = false;
+            auto evidence = carve ? visible(next, tiles) : observations;
+            for (auto &[p, e] : evidence)
+            {
+                if (e.colors.empty() || (mode == "single" && e.colors.size() > 1))
+                    continue;
+                auto &id = candidate.cells.at(p);
+                int old = id;
+                auto loss = [&](int k) {
+                    int err = 0;
+                    for (int c : e.colors)
+                        err += difference(c, candidate.rgba[k - 1] & 0xffffff);
+                    return err;
+                };
+                int best = loss(id);
+                for (int k : palette)
+                {
+                    int score = loss(k);
+                    if (score < best)
+                    {
+                        best = score;
+                        id = k;
+                    }
+                }
+                painted += id != old;
+            }
+            auto score = measure(candidate, next, tiles);
+            bool better = score["rgbMAE"].get<double>() + 1e-6 < current["rgbMAE"].get<double>();
+            for (auto &name : names)
+                if (score["views"][name] > current["views"][name])
+                    better = false;
+            if (valid && better && carve)
+            {
+                Assembly check;
+                check.model = std::move(candidate);
+                auto info = analyze(check);
+                candidate = std::move(check.model);
+                valid = info["components"] == 1 && info["floating"] == 0;
+            }
+            bool take = valid && better;
+            trace["trials"].push_back({{"mode", mode},
+                                       {"pass", pass + 1},
+                                       {"removed", removed},
+                                       {"repainted", painted},
+                                       {"score", score},
+                                       {"accepted", take},
+                                       {"reason", !valid    ? "geometry"
+                                                  : !better ? "no_pareto_gain"
+                                                            : "improved"}});
+            if (take)
+            {
+                ++accepted;
+                improved = true;
+                m = std::move(candidate);
+                frames = std::move(next);
+                current = score;
+                break;
+            }
+        }
+        if (!improved)
+            break;
+    }
+    trace["after"] = current;
+    trace["accepted"] = accepted;
+}
 void suggest(Model &m, const std::string &kind, Json &report)
 {
     std::set<int> used;
@@ -244,7 +454,7 @@ Json extractPart(Model &m, const std::string &kind, const std::string &label)
     }
     return {{"parts", labels}, {"voxels", m.cells.size()}};
 }
-Json author(const std::filesystem::path &file, const std::string &kind, int edge, Model &m)
+Json author(const std::filesystem::path &file, const std::string &kind, int edge, Model &m, int steps)
 {
     categoryCheck(kind);
     require(edge >= 16 && edge <= 96, "edge must be 16..96");
@@ -380,6 +590,8 @@ Json author(const std::filesystem::path &file, const std::string &kind, int edge
     require(!m.cells.empty(), "inconsistent turnaround; no shared volume");
     report["fallbackVoxels"] = fallback;
     indexColors(m, 32);
+    if (steps)
+        fitSurfaces(m, tiles, steps, report);
     suggest(m, kind, report);
     report["parts"] = parts(m, kind);
     report["voxels"] = m.cells.size();

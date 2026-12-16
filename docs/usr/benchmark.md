@@ -7,6 +7,21 @@ voxelier game robot.vox robot.glb 0
 python tools/benchmark.py --voxelier ./voxelier --output run1
 ```
 
+## 从渲染反馈修正模型
+
+```sh
+voxelier iterate benchmark/v1/courier.png fitted.vox character 48 6
+python tools/benchmark.py --voxelier ./voxelier --steps 6 --output fitted-run
+```
+
+MCP 调用 voxelier_iterate，参数与 voxelier_author 一致，另传 steps（1 至 6）。每次从原图重新构建，输出到新文件。Agent 可读取 feedback.before、after 和 trials。每轮依次尝试修剪颜色冲突的凸角、仅修剪相邻表面颜色兼容的凸角、重着色、仅重着色单视图表面。首个符合条件的候选进入下一轮。无改善时停止。
+
+用四个正交深度缓冲定位可见体素，以无光照调色板颜色对比配准原图。rgbMAE 为四面等权平均的通道绝对误差，范围 0 到 255，只统计双方均有前景的像素。每面误差不得增加，平均值必须下降。几何修改还必须保持四面轮廓完全不变、单连通且落地。日志内 removed 和 repainted 为本次尝试的数量，只有 accepted 为真才计入修改。保持轮廓也会保留原有轮廓错误。无法由这四面确定的内部结构、材质语义和光照效果仍需另行检查。
+
+--render 另外生成 GPU 或 CPU 路径追踪预览。算法评估用的是同一组参考视图，不能用颜色误差替代独立的三维精度测试。tests/views.py 用已知削角立方体单独验证体素坐标。原有 author 和基线评测命令保持不变。
+
+## 输入与评测
+
 在 Windows 上将 ./voxelier 替换为实际 exe 路径。命令要求新的输出路径。MCP 依次调用 voxelier_author（source、output、category、edge）和 voxelier_part（source、output、category、label）。从 parts 选择标签。保留原坐标，可分别编辑。左右指正视图的左右。
 
 输入为偶数宽高的 2×2 图，从左到右、从上到下为正、右、背、左。建议正交、纯色背景、四边留白、无阴影文字。category 可选 character、building、plant 或 prop，最长边 16 至 96 格。外部生成脚本 tools/generate_views.py 可加 --category 进入同一流程，默认仍按 @ref views_zh 处理。原生命令离线运行。

@@ -25,6 +25,8 @@ async def verify(client, root):
     samples = Path(__file__).resolve().parents[1] / "examples" / "scenes"
     (root/"plant.png").write_bytes((samples.parents[1]/"benchmark/v1/sprout.png").read_bytes())
     created = await call("author", source="plant.png", output="plant.vox", category="plant", edge=48)
+    fitted = await call("iterate", source="plant.png", output="fitted.vox", category="plant", edge=48, steps=4)
+    assert fitted["feedback"]["after"]["rgbMAE"] < fitted["feedback"]["before"]["rgbMAE"]
     leaves = await call("part", source="plant.vox", output="leaves.vox", category="plant", label="leaves")
     assert leaves["voxels"] == created["parts"]["leaves"] > 0
     for name in ("village.json", "garden.json"):

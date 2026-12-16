@@ -62,9 +62,11 @@ def evaluate(args, out):
             folder = out/f"{name}-{edge}"
             folder.mkdir()
             vox, glb = folder/"model.vox", folder/"model.glb"
-            report = run("author", sheet, vox, kind, str(edge))
+            command = "iterate" if args.steps else "author"
+            params = [kind, str(edge)] + ([str(args.steps)] if args.steps else [])
+            report = run(command, sheet, vox, *params)
             repeat = folder/"second.vox"
-            again = run("author", sheet, repeat, kind, str(edge))
+            again = run(command, sheet, repeat, *params)
             for result in (report, again):
                 result["output"] = Path(result["output"]).name
             again["output"] = report["output"]
@@ -116,6 +118,29 @@ def evaluate(args, out):
                        materialHits=sum(p["materialHit"] is True for p in probes),
                        materialTotal=sum(p["materialHit"] is not None for p in probes),
                        sha256=digest(vox))
+            if args.steps:
+                base = folder/"initial.vox"
+                baseline = run("author", sheet, base, kind, str(edge))
+                original = cells(base)
+                check(original.keys() >= model.keys(), "unexpected added geometry")
+                for axis in (0, 1):
+                    def mask(points):
+                        return {(p[axis], p[2]) for p in points}
+                    check(mask(original) == mask(model), "changed silhouette")
+                check(baseline["viewIoU"] == report["viewIoU"], "IoU regression")
+                trace = report["feedback"]
+                last = trace["before"]
+                for trial in trace["trials"]:
+                    if trial["accepted"]:
+                        score = trial["score"]
+                        check(score["rgbMAE"] < last["rgbMAE"] and
+                              all(score["views"][k] <= v for k, v in last["views"].items()),
+                              "accepted a worse render")
+                        last = score
+                check(last == trace["after"], "failed rollback")
+                row.update(beforeMAE=trace["before"]["rgbMAE"], afterMAE=last["rgbMAE"],
+                           removed=len(original)-len(model), accepted=trace["accepted"],
+                           recolored=sum(original[p] != v for p, v in model.items()))
             flags = [key for key, threshold in spec["criteria"].items()
                      if row[key[3].lower()+key[4:]] < threshold]
             flags.extend(sorted(set(case["parts"]) - report["parts"].keys()))
@@ -141,6 +166,10 @@ def evaluate(args, out):
                   r["components"] == 1 and not r["floating"] for r in rows), "geometry regression")
         check(sum(r["hits"] for r in rows) >= 46 and sum(r["materialHits"] for r in rows) >= 12,
               "probe regression")
+        if args.steps == 6:
+            check(all(r["afterMAE"] < r["beforeMAE"] for r in rows), "render regression")
+            check(sum(r["afterMAE"] for r in rows) < 0.9 * sum(r["beforeMAE"] for r in rows),
+                  "insufficient render improvement")
         bad = out/"bad.png"
         bad.write_bytes(b"invalid")
         target = out/"bad.vox"
@@ -165,6 +194,7 @@ if __name__ == "__main__":
     group.add_argument("--output", type=Path)
     group.add_argument("--check", action="store_true")
     parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--steps", type=int, choices=range(1, 7), help="evaluate iterative reconstruction")
     parser.add_argument("--render", action="store_true")
     parser.add_argument("--device", choices=["gpu", "cpu", "auto"], default="auto")
     options = parser.parse_args()

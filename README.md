@@ -14,6 +14,10 @@ Use `python tools/benchmark.py --voxelier ./voxelier --output run1` for all
 12 offline cases. The four original generated sheets and prompts are pinned
 in [v1](benchmark/v1/manifest.json). Material and part labels are heuristic.
 
+For bounded render feedback use `voxelier iterate benchmark/v1/courier.png fitted.vox character 48 6`.
+The MCP equivalent is `voxelier_iterate`. Add `--steps 6` to the benchmark to compare
+the original and fitted model against the same registered images.
+
 ## Multi-view reconstruction
 
 [多视图重建](docs/usr/views.md) · [View registration and generation](docs/en/usr/views.md)
@@ -59,8 +63,8 @@ voxelier sheet examples/walk.json examples/ranger.png three-quarter 256 4
 ```
 
 Open examples/player.html after generating the atlas. The engine build exposes
-26 MCP tools including lighting and transparent sprites. The portable core
-provides 22. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
+27 MCP tools including lighting and transparent sprites. The portable core
+provides 23. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
 
 ## Agent workflow
 

@@ -27,6 +27,8 @@ if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(NAME creation_benchmark COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/benchmark.py"
         --voxelier "$<TARGET_FILE:voxelier>" --check)
+    add_test(NAME iterative_benchmark COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/benchmark.py"
+        --voxelier "$<TARGET_FILE:voxelier>" --check --steps 6)
     add_test(NAME multiview COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/views.py"
         "$<TARGET_FILE:voxelier>")
     add_test(NAME creative COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/creative.py"
