@@ -14,9 +14,9 @@ voxelier sheet examples/walk.json examples/ranger.png three-quarter 256 4
 
 ## Static meshes
 
-Voxelize fits the longest dimension to 2–100 cells. Surface mode tests triangle and box intersection. Solid mode flood fills exterior empty space with six-neighbor adjacency and assigns enclosed cells the first color. Open shells may leak and closed cavities fill. Use trusted local files up to 32 MiB and 500000 triangles. Reduce resolution for complex assets.
+Voxelize fits the longest dimension to 2–256 cells. Surface mode tests triangle and box intersection. Solid mode flood fills exterior empty space with six-neighbor adjacency and assigns enclosed cells the first color. Open shells may leak and closed cavities fill. Use trusted local files up to 32 MiB and 500000 triangles. Reduce resolution for complex assets.
 
-OBJ assumes Z up, accepts negative indices and triangulates convex polygons as fans with one default color. glTF and GLB apply active scene transforms, convert Y up to Z up and read up to 255 base colors. Use uncompressed triangles with dense accessors and embedded buffers or simple sibling .bin filenames, up to 64 MiB of buffers. Bake skinning, morphs and instancing first. UV textures and MTL files are not sampled.
+OBJ assumes Z up, accepts negative indices and triangulates convex polygons as fans with optional UVs. glTF and GLB apply active scene transforms, convert Y up to Z up and read up to 255 base colors. Use uncompressed triangles with dense accessors and embedded buffers or simple sibling .bin filenames, up to 64 MiB of buffers. Bake skinning, morphs and instancing first. See @ref game_en for UV and MTL support.
 
 ## Art commands
 

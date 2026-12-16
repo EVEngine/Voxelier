@@ -65,4 +65,4 @@ Multi-view output adds a suffix such as day-front.png. Use extract first on scen
 | --exposure | 0.01–16 multiplier before tone mapping |
 | --denoise / --bloom | Edge-aware filter on or off. Bloom 0–1 with 0 disabling it |
 
-Use metal(id,roughness) or glass(id,roughness) with integer roughness 0–100. Each index holds one material. Glass has fixed IOR 1.5, opaque shadow rays and no caustics. Emitter lighting is sampled separately from post-process glow. Local light weights are bounded. Camera and tone mapping differ from MagicaVoxel.
+Use metal(id,roughness) or glass(id,roughness) with integer roughness 0–100. Each index holds one material. Glass has default IOR 1.5, approximate transmitted sun shadows and no caustics. Emitter lighting is sampled separately from post-process glow. Local light weights are bounded. Camera and tone mapping differ from MagicaVoxel.

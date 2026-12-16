@@ -1,4 +1,5 @@
 #include "scene.hpp"
+#include "texture.hpp"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -15,6 +16,7 @@ struct Face
 {
     V v[3];
     unsigned rgb;
+    Texture texture;
 };
 constexpr unsigned neutral = 0xffc4b499;
 V sub(V a, V b)
@@ -41,9 +43,15 @@ void add(std::vector<Face> &faces, Face f)
     if (dot(n, n) > 0)
         faces.push_back(f);
 }
-void obj(std::istream &file, std::vector<Face> &faces)
+void obj(const std::filesystem::path &path, std::istream &file, std::vector<Face> &faces)
 {
     std::vector<V> points;
+    std::vector<std::array<float, 2>> coords;
+    std::map<std::string, std::string> textures;
+    std::map<std::string, std::shared_ptr<ImageMap>> images;
+    size_t budget = 16777216;
+    std::string material;
+    bool library = false;
     std::string line;
     while (std::getline(file, line))
     {
@@ -56,12 +64,60 @@ void obj(std::istream &file, std::vector<Face> &faces)
             require(bool(in >> p[0] >> p[1] >> p[2]) && points.size() < 1000000, "invalid OBJ vertex");
             points.push_back(p);
         }
+        else if (key == "vt")
+        {
+            float u, v;
+            require(bool(in >> u >> v), "invalid vt");
+            coords.push_back({u, 1 - v});
+        }
+        else if (key == "usemtl")
+            in >> material;
+        else if (key == "mtllib")
+        {
+            std::string name, mtl;
+            in >> name;
+            require(!library && name.ends_with(".mtl"), "expected one .mtl");
+            library = true;
+            std::istringstream input(sibling(path, name));
+            std::string row;
+            while (std::getline(input, row))
+            {
+                std::istringstream fields(row);
+                std::string op;
+                fields >> op;
+                if (op == "newmtl")
+                    fields >> mtl;
+                if (op == "map_Kd")
+                {
+                    std::string uri;
+                    fields >> uri;
+                    textures[mtl] = uri;
+                }
+            }
+        }
         else if (key == "f")
         {
             std::vector<V> poly;
+            std::vector<std::array<float, 2>> uv;
+            auto uri = textures.contains(material) ? textures.at(material) : std::string{};
+            if (!uri.empty() && !images.contains(uri))
+            {
+                require(uri.ends_with(".png") || uri.ends_with(".jpg") || uri.ends_with(".jpeg"), "expected PNG/JPEG");
+                auto bytes = sibling(path, uri);
+                images[uri] = decodeMap(reinterpret_cast<const unsigned char *>(bytes.data()), bytes.size(), budget);
+            }
             std::string token;
             while (in >> token && !token.starts_with("#"))
             {
+                if (!uri.empty())
+                {
+                    auto slash = token.find('/');
+                    require(slash != std::string::npos, "missing vt index");
+                    auto field = token.substr(slash + 1, token.find('/', slash + 1) - slash - 1);
+                    int t = std::stoi(field);
+                    require(t && std::abs(double(t)) <= coords.size(), "invalid vt index");
+                    uv.push_back(coords[t > 0 ? t - 1 : int(coords.size()) + t]);
+                }
                 auto prefix = token.substr(0, token.find('/'));
                 size_t end = 0;
                 long long i = std::stoll(prefix, &end);
@@ -71,7 +127,18 @@ void obj(std::istream &file, std::vector<Face> &faces)
             }
             require(poly.size() >= 3, "bad OBJ polygon");
             for (size_t i = 2; i < poly.size(); i++)
-                add(faces, {{poly[0], poly[i - 1], poly[i]}, neutral});
+            {
+                Face f{{poly[0], poly[i - 1], poly[i]}, neutral, {}};
+                if (!uri.empty())
+                {
+                    f.rgb = 0xffffffff;
+                    f.texture.image = images.at(uri);
+                    f.texture.uv[0] = uv[0];
+                    f.texture.uv[1] = uv[i - 1];
+                    f.texture.uv[2] = uv[i];
+                }
+                add(faces, f);
+            }
         }
     }
 }
@@ -125,6 +192,58 @@ void gltf(const std::filesystem::path &path, std::istream &file, std::vector<Fac
                 "invalid or sparse accessor");
     }
     require(cgltf_validate(data) == cgltf_result_success, "glTF validation failed");
+    std::map<cgltf_image *, std::shared_ptr<ImageMap>> cache;
+    size_t texBudget = 16777216;
+    auto image = [&](cgltf_image *im) {
+        require(im, "missing texture source");
+        if (cache.contains(im))
+            return cache.at(im);
+        std::shared_ptr<ImageMap> decoded;
+        if (im->buffer_view)
+        {
+            auto v = im->buffer_view;
+            decoded = decodeMap(cgltf_buffer_view_data(v), v->size, texBudget);
+        }
+        else
+        {
+            require(im->uri, "missing texture URI");
+            std::string uri = im->uri;
+            if (uri.starts_with("data:"))
+            {
+                auto sep = uri.find(",");
+                require(sep != std::string::npos && uri.substr(0, sep).ends_with(";base64"), "expected base64 image");
+                auto encoded = uri.substr(sep + 1);
+                size_t n = encoded.size();
+                while (n && encoded[n - 1] == '=')
+                    --n;
+                std::vector<unsigned char> bytes;
+                unsigned bits = 0, acc = 0;
+                const std::string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+                for (size_t i = 0; i < n; i++)
+                {
+                    auto digit = alphabet.find(encoded[i]);
+                    require(digit != std::string::npos, "bad base64");
+                    acc = (acc << 6) | unsigned(digit);
+                    bits += 6;
+                    if (bits >= 8)
+                    {
+                        bits -= 8;
+                        bytes.push_back(static_cast<unsigned char>(acc >> bits));
+                    }
+                }
+                decoded = decodeMap(bytes.data(), bytes.size(), texBudget);
+            }
+            else
+            {
+                require(uri.ends_with(".png") || uri.ends_with(".jpg") || uri.ends_with(".jpeg"),
+                        "expected PNG or JPEG");
+                auto bytes = sibling(path, uri);
+                decoded = decodeMap(reinterpret_cast<const unsigned char *>(bytes.data()), bytes.size(), texBudget);
+            }
+        }
+        cache[im] = decoded;
+        return decoded;
+    };
     auto scene = data->scene ? data->scene : (data->scenes_count ? data->scenes : nullptr);
     for (size_t i = 0; i < data->nodes_count; ++i)
     {
@@ -148,6 +267,25 @@ void gltf(const std::filesystem::path &path, std::istream &file, std::vector<Fac
                     "expected uncompressed static triangles");
             auto pos = cgltf_find_accessor(&prim, cgltf_attribute_type_position, 0);
             require(pos && pos->type == cgltf_type_vec3, "missing POSITION");
+            Texture tex;
+            const cgltf_accessor *coords = nullptr;
+            if (prim.material)
+            {
+                auto &base = prim.material->pbr_metallic_roughness.base_color_texture;
+                if (auto *t = base.texture)
+                {
+                    require(!base.has_transform, "bake texture transforms first");
+                    coords = cgltf_find_accessor(&prim, cgltf_attribute_type_texcoord, base.texcoord);
+                    require(coords && coords->type == cgltf_type_vec2 && coords->count == pos->count,
+                            "missing UV accessor");
+                    tex.image = image(t->image);
+                    if (t->sampler)
+                    {
+                        tex.wrap[0] = t->sampler->wrap_s;
+                        tex.wrap[1] = t->sampler->wrap_t;
+                    }
+                }
+            }
             unsigned rgb = neutral;
             if (prim.material && prim.material->has_pbr_metallic_roughness)
             {
@@ -165,11 +303,14 @@ void gltf(const std::filesystem::path &path, std::istream &file, std::vector<Fac
             {
                 Face f{};
                 f.rgb = rgb;
+                f.texture = tex;
                 for (int v = 0; v < 3; v++)
                 {
                     float p[3];
                     size_t idx = prim.indices ? cgltf_accessor_read_index(prim.indices, k + v) : k + v;
                     require(idx < pos->count && cgltf_accessor_read_float(pos, idx, p, 3), "bad vertex");
+                    if (coords)
+                        require(cgltf_accessor_read_float(coords, idx, f.texture.uv[v].data(), 2), "invalid UV data");
                     V w;
                     for (int c = 0; c < 3; c++)
                         w[c] = m[c] * p[0] + m[c + 4] * p[1] + m[c + 8] * p[2] + m[c + 12];
@@ -182,7 +323,7 @@ void gltf(const std::filesystem::path &path, std::istream &file, std::vector<Fac
 }
 // The candidate range already tests the three box normals. The other
 // separating axes are the triangle normal and each edge crossed with XYZ.
-void raster(Model &m, Face &f, int id, size_t &budget)
+void raster(Model &m, Face &f, size_t &budget)
 {
     Point lo = m.size, hi{};
     for (auto &v : f.v)
@@ -229,8 +370,108 @@ void raster(Model &m, Face &f, int id, size_t &budget)
                     }
                 }
                 if (inside)
-                    m.cells[{x, y, z}] = id;
+                {
+                    unsigned color = f.rgb;
+                    if (f.texture.image)
+                    {
+                        V u = sub(f.v[1], f.v[0]), v = sub(f.v[2], f.v[0]), p = sub({x + .5, y + .5, z + .5}, f.v[0]),
+                          n = cross(u, v);
+                        double area = dot(n, n);
+                        if (area <= 0)
+                            continue;
+                        color = f.texture.sample(dot(cross(p, v), n) / area, dot(cross(u, p), n) / area, color);
+                    }
+                    m.cells[{x, y, z}] = int(color & 0xffffffu);
+                    if (m.cells.size() > 1048576)
+                        throw std::runtime_error("surface exceeds VOX budget");
+                }
             }
+}
+// Keep exact colors if they fit. Otherwise partition the final surface by
+// weighted median cuts, so early triangles cannot monopolize the palette.
+void palette(Model &m)
+{
+    struct Bin
+    {
+        unsigned count = 0;
+        unsigned sum[3]{};
+        int id = 0;
+    };
+    std::map<int, Bin> bins;
+    for (auto &[p, c] : m.cells)
+    {
+        bins[c];
+        if (bins.size() > 255)
+            break;
+    }
+    bool coarse = bins.size() > 255;
+    if (coarse)
+        bins.clear();
+    auto key = [&](int c) { return coarse ? c & 0xf8f8f8 : c; };
+    for (auto &[p, c] : m.cells)
+    {
+        auto &bin = bins[key(c)];
+        ++bin.count;
+        for (int k = 0; k < 3; k++)
+            bin.sum[k] += (c >> (k * 8)) & 255;
+    }
+    using Group = std::vector<int>;
+    std::vector<Group> groups(1);
+    for (auto &[c, b] : bins)
+        groups[0].push_back(c);
+    while (groups.size() < std::min<size_t>(255, bins.size()))
+    {
+        int best = 0, axis = 0;
+        size_t selected = 0;
+        for (size_t i = 0; i < groups.size(); i++)
+            for (int k = 0; k < 24; k += 8)
+            {
+                int lo = 255, hi = 0;
+                for (auto c : groups[i])
+                {
+                    lo = std::min(lo, (c >> k) & 255);
+                    hi = std::max(hi, (c >> k) & 255);
+                }
+                if (hi - lo > best)
+                {
+                    best = hi - lo;
+                    selected = i;
+                    axis = k;
+                }
+            }
+        auto &g = groups[selected];
+        std::stable_sort(g.begin(), g.end(),
+                         [axis](int a, int b) { return ((a >> axis) & 255) < ((b >> axis) & 255); });
+        unsigned total = 0, partial = 0;
+        for (auto c : g)
+            total += bins.at(c).count;
+        size_t split = 0;
+        while (split + 1 < g.size() && partial * 2 < total)
+            partial += bins.at(g[split++]).count;
+        Group tail(g.begin() + split, g.end());
+        g.resize(split);
+        groups.push_back(std::move(tail));
+    }
+    if (m.cells.empty())
+        return;
+    for (size_t i = 0; i < groups.size(); i++)
+    {
+        unsigned sum[3]{}, n = 0;
+        for (auto c : groups[i])
+        {
+            auto &b = bins.at(c);
+            b.id = int(i + 1);
+            n += b.count;
+            for (int k = 0; k < 3; k++)
+                sum[k] += b.sum[k];
+        }
+        unsigned rgb = 0xff000000u;
+        for (int k = 0; k < 3; k++)
+            rgb |= ((sum[k] + n / 2) / n) << (8 * k);
+        m.rgba[i] = rgb;
+    }
+    for (auto &[p, c] : m.cells)
+        c = bins.at(key(c)).id;
 }
 void fill(Model &m)
 {
@@ -239,13 +480,13 @@ void fill(Model &m)
     auto index = [&](Point p) { return p[0] + w * (p[1] + h * p[2]); };
     for (auto &[p, c] : m.cells)
         state[index(p)] = 1;
-    std::vector<Point> open;
+    std::vector<int> open;
     auto visit = [&](Point p) {
         auto &v = state[index(p)];
         if (!v)
         {
             v = 2;
-            open.push_back(p);
+            open.push_back(index(p));
         }
     };
     for (int i = 0; i < 3; ++i)
@@ -263,11 +504,13 @@ void fill(Model &m)
         for (int k = 0; k < 3; k++)
             for (int delta : {-1, 1})
             {
-                auto p = open[i];
+                int q = open[i];
+                Point p{q % w, (q / w) % h, q / (w * h)};
                 p[k] += delta;
                 if (p[k] >= 0 && p[k] < m.size[k])
                     visit(p);
             }
+    require(state.size() - open.size() <= 1048576, "solid exceeds VOX budget; use surface or lower resolution");
     for (int z = 0; z < d; ++z)
         for (int y = 0; y < h; ++y)
             for (int x = 0; x < w; ++x)
@@ -277,13 +520,13 @@ void fill(Model &m)
 } // namespace
 Model voxelize(const std::filesystem::path &path, int resolution, bool solid)
 {
-    require(resolution >= 2 && resolution <= 100, "resolution must be 2..100");
+    require(resolution >= 2 && resolution <= 256, "resolution must be 2..256");
     require(std::filesystem::file_size(path) <= 32 * 1024 * 1024, "mesh over 32 MiB");
     std::ifstream file(path, std::ios::binary);
     require(bool(file), "cannot open mesh");
     std::vector<Face> faces;
     if (path.extension() == ".obj")
-        obj(file, faces);
+        obj(path, file, faces);
     else
     {
         require(path.extension() == ".gltf" || path.extension() == ".glb", "expected obj/gltf/glb");
@@ -303,22 +546,16 @@ Model voxelize(const std::filesystem::path &path, int resolution, bool solid)
     Model m;
     for (int i = 0; i < 3; i++)
         m.size[i] = std::max(1, int(std::ceil(extent[i] * scale)));
-    std::map<unsigned, int> colors;
-    size_t budget = 80000000;
+
+    size_t budget = 240000000;
     for (auto &f : faces)
     {
-        auto &id = colors[f.rgb];
-        require(colors.size() <= 255, "more than 255 base colors");
-        if (!id)
-        {
-            id = int(colors.size());
-            m.rgba[id - 1] = f.rgb;
-        }
         for (auto &v : f.v)
             for (int i = 0; i < 3; i++)
                 v[i] = (v[i] - lo[i]) * scale + .001;
-        raster(m, f, id, budget);
+        raster(m, f, budget);
     }
+    palette(m);
     if (solid)
         fill(m);
     require(!m.cells.empty(), "no mesh coverage");

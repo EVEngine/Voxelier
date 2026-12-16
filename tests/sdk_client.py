@@ -48,6 +48,9 @@ async def verify(client, root):
     program = {"palette":[["ramp",2,6,0x148288,0xc6f7fb]],"edits":[["texture",2,6,9,62]]}
     stats = await call("process",source="gem.vox",program=program,output="jade.vox")
     assert stats["voxels"] == mesh["voxels"]
+    asset = await call("game",source="jade.vox",output="jade.glb",lod=1,rig=[])
+    assert asset["triangles"]==asset["quads"]*2 and (root/"jade.glb").read_bytes()[:4]==b"glTF"
+    print("Greedy GLB export via MCP passed")
     if "voxelier_preview" in names:
         await call("sheet",clip=clip,output="walk.png",view="iso",columns=4,size=96)
         await call("render",source="jade.vox",output="jade.png",view="iso",light={"fog":0.006,"warmth":0.5})

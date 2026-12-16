@@ -143,6 +143,10 @@ const std::map<std::string, Tool> tools = {
      {"Render an inline clip to a new transparent PNG atlas, row major, stable camera. See catalog.",
       {"clip", "view", "size", "columns", "output"}}},
 #endif
+    {"voxelier_game",
+     {"Export greedy Y-up GLB from JSON/VOX. LOD 0..4. Use rig [] for static or ordered bones "
+      "{name,parent,pivot,box,keys}. Inclusive XYZ boxes, keys [seconds,qx,qy,qz,qw].",
+      {"source", "output", "lod", "rig"}}},
     {"voxelier_voxelize",
      {"Convert a local OBJ, glTF or GLB mesh to a new VOX. Resolution is longest axis.",
       {"source", "resolution", "fill", "output"}}},
@@ -179,7 +183,13 @@ Json list()
                                                        : 2},
                             {"maximum", k == "columns" ? 64
                                         : k == "size"  ? 512
-                                                       : 100}};
+                                                       : 256}};
+            if (k == "lod")
+                props[k] = {{"type", "integer"}, {"minimum", 0}, {"maximum", 4}};
+            if (k == "rig")
+                props[k] = {{"type", "array"}, {"items", {{"type", "object"}}}, {"maxItems", 128}};
+            if (k == "output" && id == "voxelier_game")
+                props[k]["description"] = "New .glb filename under root";
             if (k == "fill")
                 props[k]["enum"] = {"surface", "solid"};
             if (k == "source" && id == "voxelier_voxelize")
@@ -282,7 +292,7 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
     }
     if (id == "voxelier_voxelize")
         return meshFile(leaf(root, a.at("source"), "mesh"), leaf(root, a.at("output"), ".vox"),
-                        integer(a.at("resolution"), 2, 100), a.at("fill"));
+                        integer(a.at("resolution"), 2, 256), a.at("fill"));
     if (id == "voxelier_animate")
         return clipFile(a.at("clip"), leaf(root, a.at("output"), ".vox"), false);
     if (id == "voxelier_sheet")
@@ -290,6 +300,14 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
                         integer(a.at("size"), 16, 512), integer(a.at("columns"), 1, 64));
     auto path = leaf(root, a.at("source"));
     auto scene = load(path);
+    if (id == "voxelier_game")
+    {
+        Json report;
+        auto bytes = gameAsset(scene.model, integer(a.at("lod"), 0, 4), a.at("rig"), report);
+        save(leaf(root, a.at("output"), ".glb"), bytes);
+        report["output"] = a.at("output");
+        return report;
+    }
     if (id == "voxelier_process")
     {
         process(scene.model, a.at("program"));
@@ -406,9 +424,19 @@ Json rpc(const fs::path &root, const std::string &line, bool &ready)
 int agent(int argc, char **argv)
 {
     std::string cmd = argv[1];
+    if (cmd == "game" && argc >= 4 && argc <= 6)
+    {
+        Json report;
+        auto scene = load(argv[2]);
+        auto bytes = gameAsset(scene.model, argc >= 5 ? integer(parse(argv[4]), 0, 4) : 0,
+                               argc == 6 ? read(argv[5]) : Json::array(), report);
+        save(argv[3], bytes);
+        std::cout << report.dump() << "\n";
+        return 0;
+    }
     if (cmd == "voxelize" && argc == 6)
     {
-        std::cout << meshFile(argv[2], argv[3], integer(parse(argv[4]), 2, 100), argv[5]).dump() << "\n";
+        std::cout << meshFile(argv[2], argv[3], integer(parse(argv[4]), 2, 256), argv[5]).dump() << "\n";
         return 0;
     }
     if (cmd == "animate" && argc == 4)

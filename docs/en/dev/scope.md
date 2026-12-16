@@ -10,4 +10,4 @@ Voxelier authors offline voxel assets. External agents supply reasoning. EVEngin
 - 5 Composition. Named parts, layers, instances and static scenes. Embedded Squirrel generators cover buildings, plants and furniture.
 - 6 Static mesh voxelization, component tracks, frame edits and transparent sprite sheets are available.
 
-A full GUI, infinite worlds and in-process AI training are outside scope. Skeletal skinning remains undecided.
+A full GUI, infinite worlds and in-process AI training are outside scope. Rigid skin and EVEngine packaging are available.

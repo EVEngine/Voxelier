@@ -53,7 +53,8 @@ void report(const Model &model)
 }
 void usage()
 {
-    std::cerr << "voxelier voxelize mesh out.vox resolution solid|surface | animate clip.json frames.vox | sheet "
+    std::cerr << "voxelier game source output.glb [lod [rig.json]]\n"
+                 "         voxelize mesh out.vox resolution solid|surface | animate clip.json frames.vox | sheet "
                  "clip.json out.png view size columns\n"
                  "         mcp --root DIR | call TOOL args.json [--root DIR] | scene project.json output.vox | analyze "
                  "input.vox\n"
@@ -78,7 +79,7 @@ int main(int argc, char **argv)
         if (cmd == "render")
             return render(argc, argv);
 #endif
-        if (cmd == "call" || cmd == "mcp" || cmd == "scene" || cmd == "analyze" || cmd == "voxelize" ||
+        if (cmd == "call" || cmd == "mcp" || cmd == "scene" || cmd == "analyze" || cmd == "game" || cmd == "voxelize" ||
             cmd == "animate" || cmd == "sheet")
             return agent(argc, argv);
         Model m;

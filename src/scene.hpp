@@ -16,6 +16,7 @@ Assembly assemble(const Json &);
 Json analyze(Assembly &, int removeLimit = 0);
 void require(bool condition, std::string message);
 int integer(const Json &, int low, int high);
+std::string gameAsset(const Model &, int, const Json &, Json &);
 Model voxelize(const std::filesystem::path &, int, bool);
 std::vector<Model> animate(const Json &);
 void process(Model &, const Json &);

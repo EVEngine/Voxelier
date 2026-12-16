@@ -5,6 +5,14 @@ model from a text recipe, inspect it as JSON and export MagicaVoxel VOX 150.
 
 [中文快速入门](docs/usr/start.md) · [Quick start](docs/en/usr/start.md) · [功能边界](docs/dev/scope.md) · [Roadmap](docs/en/dev/scope.md)
 
+## Game assets
+
+[游戏资产生产管线](docs/usr/game.md) · [Game asset pipeline](docs/en/usr/game.md)
+
+Export a scene with `voxelier game examples/scenes/village.json village.glb 0`.
+Use `tools/cook.py` with the EVEngine SDK for validated EVA and EVPACK packages.
+Texture decoding uses [stb_image](third_party/stb/LICENSE).
+
 ## Professional authoring
 
 [专业体素创作](docs/usr/pro.md) · [Mesh, sculpting, animation and lighting](docs/en/usr/pro.md)
@@ -17,8 +25,8 @@ voxelier sheet examples/walk.json examples/ranger.png three-quarter 256 4
 ```
 
 Open examples/player.html after generating the atlas. The engine build exposes
-13 MCP tools including lighting and transparent sprites. The portable core
-provides 10. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
+14 MCP tools including lighting and transparent sprites. The portable core
+provides 11. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
 
 ## Agent workflow
 
