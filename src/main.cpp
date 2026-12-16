@@ -1,55 +1,146 @@
-#include "voxelier/model.hpp"
+#include "voxelier/studio.hpp"
 #include "voxelier/surface.hpp"
+#include <charconv>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <set>
 #include <stdexcept>
 #include <string_view>
+namespace
+{
+using namespace voxelier;
+std::ifstream input(const char *name)
+{
+    std::ifstream file(name, std::ios::binary);
+    if (!file)
+        throw std::runtime_error("cannot open input");
+    return file;
+}
+template <class F> void output(const char *name, F fn)
+{
+    if (std::filesystem::exists(std::filesystem::symlink_status(name)))
+        throw std::runtime_error("output already exists");
+    std::ofstream out(name, std::ios::binary);
+    if (!out)
+        throw std::runtime_error("cannot open output");
+    fn(out);
+    out.close();
+    if (!out)
+        throw std::runtime_error("output write failed");
+}
+void report(const Model &model)
+{
+    std::set<int> colors;
+    for (auto &entry : model.cells)
+        colors.insert(entry.second);
+    auto [x, y, z] = model.size;
+    std::cout << "{\"size\":[" << x << "," << y << "," << z << "],\"voxels\":" << model.cells.size()
+              << ",\"colors\":" << colors.size();
+    std::size_t luminous = 0;
+    for (auto &[p, id] : model.cells)
+    {
+        auto it = model.materials.find(id);
+        if (it != model.materials.end() && it->second.contains("_type") && it->second.at("_type") == "_emit")
+            ++luminous;
+    }
+    if (!model.materials.empty())
+        std::cout << ",\"emissive_voxels\":" << luminous;
+    std::cout << "}";
+}
+void usage()
+{
+    std::cerr << "voxelier build recipe.nut output.vox | edit input.vox edit.nut output.vox\n"
+                 "         inspect input.vox | extract scene.vox index output.vox | pack output.vox a.vox b.vox ...\n";
+#ifdef VOXELIER_SURFACE
+    std::cerr << "         surface input.vox output.obj\n";
+#endif
+}
+} // namespace
 int main(int argc, char **argv)
 {
-    using namespace voxelier;
-    bool build = argc == 4 && std::string_view(argv[1]) == "build";
-#ifdef VOXELIER_SURFACE
-    bool surface = argc == 4 && std::string_view(argv[1]) == "surface";
-#else
-    bool surface = false;
-#endif
-    if (!build && !surface && !(argc == 3 && std::string_view(argv[1]) == "inspect"))
-    {
-        std::cerr << "usage: voxelier build recipe.txt output.vox | voxelier inspect input.vox\n";
-#ifdef VOXELIER_SURFACE
-        std::cerr << "       voxelier surface input.vox output.obj\n";
-#endif
-        return 2;
-    }
     try
     {
-        std::ifstream in(argv[2], std::ios::binary);
-        if (!in)
-            throw std::runtime_error("cannot open input");
-        auto model = build ? compile(in) : read_vox(in);
-        if (build || surface)
+        std::string_view cmd = argc > 1 ? argv[1] : "";
+        Model m;
+        if (cmd == "build" && argc == 4)
         {
-            if (std::filesystem::exists(argv[3]))
-                throw std::runtime_error("output already exists");
-            std::ofstream out(argv[3], std::ios::binary);
-#ifdef VOXELIER_SURFACE
-            if (surface)
-                write_surface(model, out);
-            else
-#endif
-                write_vox(model, out);
-            out.close();
-            if (!out)
-                throw std::runtime_error("output close failed");
+            auto file = input(argv[2]);
+            m = std::filesystem::path(argv[2]).extension() == ".nut" ? script(file) : compile(file);
         }
-        std::set<int> colors;
-        for (auto &entry : model.cells)
-            colors.insert(entry.second);
-        auto [x, y, z] = model.size;
-        std::cout << "{\"size\":[" << x << "," << y << "," << z << "],\"voxels\":" << model.cells.size()
-                  << ",\"colors\":" << colors.size() << "}\n";
+        else if (cmd == "edit" && argc == 5)
+        {
+            auto source = input(argv[2]), code = input(argv[3]);
+            m = script(code, read_vox(source));
+        }
+        else if (cmd == "inspect" && argc == 3)
+        {
+            auto file = input(argv[2]);
+            auto doc = read_document(file);
+            if (doc.models.size() == 1 && !doc.metadata_chunks)
+                report(doc.models[0]);
+            else
+            {
+                std::cout << "{\"version\":" << doc.version << ",\"metadata_chunks\":" << doc.metadata_chunks
+                          << ",\"models\":[";
+                for (size_t i = 0; i < doc.models.size(); i++)
+                {
+                    if (i)
+                        std::cout << ',';
+                    report(doc.models[i]);
+                }
+                std::cout << "]}";
+            }
+            std::cout << '\n';
+            return 0;
+        }
+        else if (cmd == "extract" && argc == 5)
+        {
+            auto file = input(argv[2]);
+            auto doc = read_document(file);
+            std::string_view text = argv[3];
+            unsigned index{};
+            auto res = std::from_chars(text.data(), text.data() + text.size(), index);
+            if (res.ec != std::errc{} || res.ptr != text.data() + text.size() || index >= doc.models.size())
+                throw std::runtime_error("invalid model index");
+            m = std::move(doc.models[index]);
+        }
+        else if (cmd == "pack" && argc >= 5)
+        {
+            std::vector<Model> models;
+            size_t total = 0;
+            for (int i = 3; i < argc; i++)
+            {
+                auto file = input(argv[i]);
+                models.push_back(read_vox(file));
+                total += models.back().cells.size();
+                if (models.size() > 256 || total > 1048576 || models.front().rgba != models.back().rgba ||
+                    models.front().materials != models.back().materials)
+                    throw std::runtime_error("PACK requires <=256 models, <=1048576 voxels and identical palettes");
+            }
+            output(argv[2], [&](auto &out) { write_pack(models, out); });
+            std::cout << "{\"models\":" << models.size() << "}\n";
+            return 0;
+#ifdef VOXELIER_SURFACE
+        }
+        else if (cmd == "surface" && argc == 4)
+        {
+            auto file = input(argv[2]);
+            m = read_vox(file);
+            output(argv[3], [&](auto &out) { write_surface(m, out); });
+            report(m);
+            std::cout << '\n';
+            return 0;
+#endif
+        }
+        else
+        {
+            usage();
+            return cmd == "--help" ? 0 : 2;
+        }
+        output(argv[argc - 1], [&](auto &out) { write_vox(m, out); });
+        report(m);
+        std::cout << '\n';
         return 0;
     }
     catch (const std::exception &e)

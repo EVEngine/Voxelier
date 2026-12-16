@@ -3,9 +3,9 @@
 Voxelier authors offline voxel assets. External agents supply reasoning. EVEngine owns runtime physics, streaming and rendering. Exchange files with Avatelier without linking it.
 
 - 0 Infrastructure. Trimmed engine, portable core CI and bilingual docs.
-- 1 Formats. Sparse cells, palette, boxes and a VOX 150 subset work today. Add default palettes and scene chunks next.
-- 2 Modelling. Selections, CSG, symmetry, extrusion and surface painting.
-- 3 Automation. Shared Squirrel and MCP commands with seeded generation.
+- 1 Sparse cells, default and explicit palettes, PACK, emission and local scene extraction work. Scene graph export is pending.
+- 2 Primitives, curves, selections, CSG, symmetry, rotation, extrusion, quantization and painting work.
+- 3 Squirrel build and edit are available. MCP and seeded generation are pending.
 - 4 Feedback. Orthographic views, detached component diagnostics and opt-in repairs.
 - 5 Composition. Named parts, layers, instances and static scenes. Ship building and vegetation generators as scripts.
 - 6 Extensions. Mesh voxelization, rigid and frame animation, sprite sheets and offline rendering.

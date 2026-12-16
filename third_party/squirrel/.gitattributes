@@ -1,0 +1,4 @@
+include/*.h -text
+squirrel/*.cpp -text
+squirrel/*.h -text
+COPYRIGHT -text

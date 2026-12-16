@@ -15,3 +15,14 @@ ctest --test-dir build -C Release --output-on-failure
 The manifest in the EVEngine submodule drives dependency selection in cmake/EVEngine.cmake. The engine builds separately in build/engine. CPU file tools run without a GPU. Publish upstream commits before updating the gitlink.
 
 Install Doxygen, run cmake -S docs -B build/docs then cmake --build build/docs --target docs and open build/docs/html/index.html.
+
+## MagicaVoxel 0.99.7.2 emission regression
+
+Build day.vox and edit it into night.vox. In Render select slots 11 and 12.
+Expect Emit with Emission / Power of 70 / 1 and 100 / 2 respectively.
+Set Sun 0 and Sky 45. Capture a frame. Change both slots to Diffuse without
+moving the camera and compare the platform and doorway. Leave the source file unchanged.
+
+Observed on Windows with the official portable build. All 15 bundled examples passed
+inspect. This verifies model and material access only. py-vox-io 0.1 was used as
+an independent check and is not a runtime dependency.

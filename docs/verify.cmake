@@ -4,7 +4,7 @@ foreach(page index user_zh user_en dev_zh dev_en scope_zh scope_en namespacevoxe
     endif()
 endforeach()
 file(READ "html/namespacevoxelier.html" api)
-foreach(symbol compile read_vox write_vox)
+foreach(symbol compile read_vox write_vox script read_document write_pack)
     if(NOT api MATCHES "${symbol}")
         message(FATAL_ERROR "Missing API: ${symbol}")
     endif()
