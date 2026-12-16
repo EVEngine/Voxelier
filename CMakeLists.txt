@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Voxelier VERSION 0.1.0 LANGUAGES CXX)
+project(Voxelier VERSION 0.1.1 LANGUAGES CXX)
 option(VOXELIER_WITH_EVENGINE "Build the EVEngine rendering and voxel modules" ON)
 if(VOXELIER_WITH_EVENGINE)
     include(cmake/EVEngine.cmake)

@@ -11,6 +11,6 @@ Use the CMake project version as the single source for the CLI and MCP. Update i
 Local package test from the repository root after a Release build
 
 ```sh
-python tools/package_release.py v0.1.0 core build/core
-python tools/package_release.py v0.1.0 engine build
+python tools/package_release.py v0.1.1 core build/core
+python tools/package_release.py v0.1.1 engine build
 ```
