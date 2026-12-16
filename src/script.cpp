@@ -1,3 +1,4 @@
+#include "stdlib.hpp"
 #include "voxelier/studio.hpp"
 #include <istream>
 #include <iterator>
@@ -89,6 +90,11 @@ Model script(std::istream &input, Model initial)
         sq_pushinteger(vm, i++ % 3);
         sq_newslot(vm, -3, SQFalse);
     }
+    if (SQ_FAILED(sq_compilebuffer(vm, librarySource, sizeof(librarySource) - 1, "voxelier.nut", SQTrue)))
+        throw std::runtime_error(s.error);
+    sq_pushroottable(vm);
+    if (SQ_FAILED(sq_call(vm, 1, SQFalse, SQTrue)))
+        throw std::runtime_error("cannot load stdlib");
     if (SQ_FAILED(sq_compilebuffer(vm, source.c_str(), SQInteger(source.size()), "recipe", SQTrue)))
         throw std::runtime_error(s.error.empty() ? "invalid script" : s.error);
     sq_pushroottable(vm);

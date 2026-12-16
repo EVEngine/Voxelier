@@ -53,7 +53,9 @@ void report(const Model &model)
 }
 void usage()
 {
-    std::cerr << "voxelier build recipe.nut output.vox | edit input.vox edit.nut output.vox\n"
+    std::cerr << "voxelier mcp --root DIR | call TOOL args.json [--root DIR] | scene project.json output.vox | analyze "
+                 "input.vox\n"
+                 "         build recipe.nut output.vox | edit input.vox edit.nut output.vox\n"
                  "         inspect input.vox | extract scene.vox index output.vox | pack output.vox a.vox b.vox ...\n";
 #ifdef VOXELIER_SURFACE
     std::cerr << "         render input.vox --output view.png [--renderer preview|pathtrace] [--device auto|cpu|gpu]\n"
@@ -63,6 +65,7 @@ void usage()
 #endif
 }
 } // namespace
+int agent(int argc, char **argv);
 int main(int argc, char **argv)
 {
     try
@@ -72,6 +75,8 @@ int main(int argc, char **argv)
         if (cmd == "render")
             return render(argc, argv);
 #endif
+        if (cmd == "call" || cmd == "mcp" || cmd == "scene" || cmd == "analyze")
+            return agent(argc, argv);
         Model m;
         if (cmd == "build" && argc == 4)
         {

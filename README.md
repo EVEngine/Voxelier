@@ -5,6 +5,22 @@ model from a text recipe, inspect it as JSON and export MagicaVoxel VOX 150.
 
 [中文快速入门](docs/usr/start.md) · [Quick start](docs/en/usr/start.md) · [功能边界](docs/dev/scope.md) · [Roadmap](docs/en/dev/scope.md)
 
+## Agent workflow
+
+[Agent 创作指南](docs/usr/agent.md) · [Agent guide](docs/en/usr/agent.md)
+
+Start `voxelier mcp --root <existing-project-directory>` as a stdio
+subprocess. Ask the client to call `voxelier_catalog` first, create a JSON
+scene, patch a named instance, analyze it, preview it in engine builds
+and export a flattened VOX. Keep the JSON to retain editable layers.
+Try `voxelier scene examples/scenes/village.json village.vox` and
+`voxelier analyze village.vox` directly.
+
+CTest uses Python 3. For a separate SDK interoperability test install
+`mcp>=1.20,<2` in a virtual environment and run
+`python tests/sdk_client.py path/to/voxelier`.
+The executable embeds [nlohmann/json 3.12.0](third_party/nlohmann/LICENSE.MIT).
+
 ## Try the cabin
 
 From the repository root with CMake 3.24+ and C++20, using a single-config generator:

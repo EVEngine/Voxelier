@@ -1,0 +1,9 @@
+size(48,40,36);
+vx.palette();
+box(0,0,0,47,39,1,10);
+vx.house(5,18,2);
+vx.pine(31,24,2,4);
+vx.tree(30,4,2);
+vx.bench(12,8,2);
+vx.lamp(4,6,2);
+vx.planter(7,16,2);

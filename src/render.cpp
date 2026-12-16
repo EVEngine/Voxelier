@@ -218,7 +218,7 @@ void glow(Pixels &pixels, const Options &opt)
             pixels[i] += a[i] * (opt.bloom * 0.5f);
     }
 }
-void png(const fs::path &path, const Pixels &pixels, const Options &opt)
+void png(std::ostream &file, const Pixels &pixels, const Options &opt)
 {
     std::vector<unsigned char> bytes;
     bytes.reserve(3 * pixels.size());
@@ -235,16 +235,31 @@ void png(const fs::path &path, const Pixels &pixels, const Options &opt)
                 static_cast<unsigned char>(255 * std::pow(std::clamp(mapped, 0.f, 1.f), 1.f / 2.2f) + 0.5f));
         }
     }
-    std::ofstream file(path, std::ios::binary);
+
     auto write = [](void *f, void *b, int n) { static_cast<std::ostream *>(f)->write(static_cast<char *>(b), n); };
     if (!file || !stbi_write_png_to_func(write, static_cast<std::ostream *>(&file), opt.size, opt.size, 3, bytes.data(),
                                          opt.size * 3))
         throw std::runtime_error("cannot write PNG");
-    file.close();
+
     if (!file)
         throw std::runtime_error("PNG write failed");
 }
 } // namespace
+std::string preview(const Model &model, const std::string &view)
+{
+    Options opt;
+    opt.size = 320;
+    opt.samples = 8;
+    auto scene = prepare(model, opt);
+    camera(scene, model, opt, view);
+    Pixels pixels(opt.size * opt.size);
+    cpuRender(scene, pixels, opt.samples);
+    filter(pixels, opt);
+    glow(pixels, opt);
+    std::ostringstream stream;
+    png(stream, pixels, opt);
+    return stream.str();
+}
 int render(int argc, char **argv)
 {
     Options opt;
@@ -338,7 +353,11 @@ int render(int argc, char **argv)
             filter(pixels, opt);
         if (opt.bloom > 0)
             glow(pixels, opt);
-        png(path, pixels, opt);
+        std::ofstream file(path, std::ios::binary);
+        png(file, pixels, opt);
+        file.close();
+        if (!file)
+            throw std::runtime_error("PNG write failed");
     }
     std::cout << "{\"renderer\":\"" << opt.renderer << "\",\"device\":\"" << (gpu ? "gpu" : "cpu")
               << "\",\"size\":" << opt.size << ",\"samples\":" << opt.samples << ",\"views\":" << jobs.size() << "}\n";

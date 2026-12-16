@@ -1,0 +1,107 @@
+{
+  "size": [36,32,32],
+  "layers": [
+    {
+      "name": "land",
+      "visible": true
+    },
+    {
+      "name": "buildings",
+      "visible": true
+    },
+    {
+      "name": "garden",
+      "visible": true
+    }
+  ],
+  "parts": {
+    "tree": {
+      "generator": "tree"
+    },
+    "table": {
+      "generator": "table"
+    },
+    "bench": {
+      "generator": "bench"
+    },
+    "lamp": {
+      "generator": "lamp"
+    },
+    "planter": {
+      "generator": "planter"
+    },
+    "base": {
+      "generator": "custom",
+      "edits": [
+        ["box",1,1,0,34,30,2,12],
+        ["box",0,0,2,35,31,2,2],
+        ["box",0,0,3,35,31,3,10],
+        ["box",5,5,3,28,23,3,18],
+        ["box",6,6,3,8,22,3,4],
+        ["box",10,6,3,12,22,3,4],
+        ["box",14,6,3,16,22,3,4],
+        ["box",18,6,3,20,22,3,4],
+        ["box",22,6,3,24,22,3,4],
+        ["box",26,6,3,28,22,3,4]
+      ]
+    }
+  },
+  "instances": {
+    "oak": {
+      "part": "tree",
+      "at": [0,20,4],
+      "layer": "garden"
+    },
+    "red": {
+      "part": "tree",
+      "at": [24,20,4],
+      "layer": "garden",
+      "remap": {
+        "9": 5,
+        "10": 6,
+        "11": 15
+      }
+    },
+    "table": {
+      "part": "table",
+      "at": [13,12,4],
+      "layer": "garden"
+    },
+    "chair": {
+      "part": "bench",
+      "at": [13,19,4],
+      "layer": "garden"
+    },
+    "chair2": {
+      "part": "bench",
+      "at": [13,8,4],
+      "layer": "garden",
+      "turns": 2
+    },
+    "lamp": {
+      "part": "lamp",
+      "at": [4,6,4],
+      "layer": "garden"
+    },
+    "lamp2": {
+      "part": "lamp",
+      "at": [27,6,4],
+      "layer": "garden"
+    },
+    "flowers7": {
+      "part": "planter",
+      "at": [7,2,4],
+      "layer": "garden"
+    },
+    "flowers22": {
+      "part": "planter",
+      "at": [22,2,4],
+      "layer": "garden"
+    },
+    "ground": {
+      "part": "base",
+      "at": [0,0,0],
+      "layer": "land"
+    }
+  }
+}

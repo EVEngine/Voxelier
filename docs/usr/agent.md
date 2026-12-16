@@ -1,0 +1,60 @@
+# Agent 原生创作 {#agent_zh}
+
+## 运行和接入
+
+```sh
+voxelier scene examples/scenes/village.json village.vox
+voxelier analyze village.vox
+voxelier build examples/courtyard.nut courtyard.vox
+voxelier mcp --root examples/scenes
+```
+
+最后一条命令供 MCP 客户端启动。进程等待标准输入，每行一条 JSON-RPC。下例适用于使用 mcpServers 的客户端，请替换两个绝对路径。核心版有七个工具，启用 EVEngine 的版本增加预览。
+
+```json
+{
+  "mcpServers": {
+    "voxelier": {
+      "command": "C:/Voxelier/voxelier.exe",
+      "args": ["mcp","--root","C:/Voxelier/examples/scenes"]
+    }
+  }
+}
+```
+
+选择专用的本地可信目录。文件名限英文字母、数字、下划线、短横线与单个扩展名 .json 或 .vox。拒绝路径、链接和覆盖。MCP 不执行传入的脚本。请勿在不可信进程可以同时改写的目录使用。单条请求与单个 JSON 文件各限 1 MiB。
+
+## 把旅店改成绿色屋顶
+
+1. 调用 voxelier_catalog 获取生成器参数范围、命令和示例。新建时用 voxelier_create 传入 scene 与 output。
+2. 用 voxelier_inspect 查看 village.json 的实例名、组件体素数、世界包围盒、覆盖计数和源文档。实例计数包含被遮挡的部分，场景总数只计可见位置一次。
+3. 调用 voxelier_patch 传入下方参数。也可保存为 patch.json 后执行 `voxelier call voxelier_patch patch.json --root examples/scenes`。对象按键合并，数组整体替换，null 删除键。修改 parts.house 会影响所有引用，下面只改变 inn。
+
+```json
+{
+  "source":"village.json",
+  "output":"spring.json",
+  "patch":{"instances":{"inn":{"remap":{"5":9,"6":10}}}}
+}
+```
+
+4. 用 voxelier_analyze 检查 spring.json。六个面相邻才连通。floating 统计没有任何体素接触 Z=0 的连通区域，singletons 统计单体素区域。details 最多 128 项，含来源实例。悬空灯饰可能符合设计意图。确认后再用 voxelier_repair 给出 source、output 和 max_size，仅移除不超过上限的悬空区域，输出新 VOX。清空模型会失败。
+5. 用 voxelier_preview 指定 source 和 view，例如 three-quarter，可收到 320 像素 CPU PNG。用 voxelier_export 指定 source 和新的 .vox 输出。JSON 保留所有编辑信息，VOX 合并可见图层并保留材质。对外部多模型 VOX 先用 extract 提取局部模型。
+
+## 坐标和复用
+
+场景 size 每轴 1–256，Z 向上。最多 64 个图层、64 个组件、512 个实例、1048576 个可见体素。组件局部画布每轴 64。palette 可定义 color、metal、glass、emit。默认色号 7 为发光暖黄。组件 generator 为 custom 时在 edits 数组中绘制，例如 `[["box",0,0,0,4,4,2,3]]`。每组最多 256 条命令，参数见 @ref user_zh "命令参考"。
+
+先执行组件 edits，再执行实例 edits。turns 每次绕 Z 轴逆时针旋转 90 度，然后将占用包围盒最小角对齐到 at。remap 按色号替换。图层按数组顺序，同层按实例名排序，后者覆盖前者。visible 为 false 时仍校验边界。至少保留一个可见体素。
+
+## Squirrel 标准库
+
+```js
+size(40,32,32);
+vx.palette();
+vx.house(0,10,0);
+vx.tree(26,10,0,4);
+vx.planter(7,4,0,8,42);
+```
+
+可信脚本可直接调用 vx.house、vx.tree、vx.pine、vx.table、vx.bench、vx.lamp、vx.planter。前三个参数为原点，后续位置参数对应 catalog 的 args。花箱最后一个参数是 0–65535 的种子。库源文件位于 stdlib/voxelier.nut，构建时嵌入。

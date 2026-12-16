@@ -1,0 +1,59 @@
+"""Optional external MCP SDK smoke test. Install mcp>=1.20,<2 first."""
+import asyncio
+import base64
+import json
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+
+async def verify(client):
+    await client.initialize()
+    names = {x.name for x in (await client.list_tools()).tools}
+    print(sorted(names))
+
+    async def call(name, **kwargs):
+        result = await client.call_tool("voxelier_" + name, kwargs)
+        assert not result.isError, result
+        return result.structuredContent
+
+    samples = Path(__file__).resolve().parents[1] / "examples" / "scenes"
+    for name in ("village.json", "garden.json"):
+        await call("create", scene=json.loads((samples / name).read_text()), output=name)
+    for qa in ET.parse(Path(__file__).with_name("evaluation.xml")).getroot():
+        field = qa.get("field")
+        tool = "analyze" if field in ("floating", "components") else "inspect"
+        actual = await call(tool, source=qa.get("scene") + ".json")
+        for key in field.split("."):
+            actual = actual[key]
+        if field == "instances":
+            actual = len(actual)
+        assert actual == json.loads(qa.findtext("answer")), (field, actual)
+    print("10 evaluation checks passed")
+    patch = {"instances": {"inn": {"remap": {"5": 9, "6": 10}}}}
+    await call("patch", source="village.json", output="spring.json", patch=patch)
+    for filename, expected in (("village.json", 8), ("spring.json", 9)):
+        data = await call("inspect", source=filename)
+        assert data["scene"]["instances"]["inn"]["remap"]["5"] == expected
+    await call("export", source="spring.json", output="spring.vox")
+    assert (await call("analyze", source="spring.vox"))["floating"] == 0
+    if "voxelier_preview" in names:
+        result = await client.call_tool("voxelier_preview", {"source": "spring.vox", "view": "three-quarter"})
+        png = base64.b64decode(result.content[1].data)
+        assert png.startswith(b"\x89PNG") and len(png) > 4096
+        print("PNG bytes", len(png))
+
+
+async def main():
+    with tempfile.TemporaryDirectory() as root:
+        server = StdioServerParameters(command=str(Path(sys.argv[1]).resolve()), args=["mcp", "--root", root])
+        async with stdio_client(server) as (reader, writer):
+            async with ClientSession(reader, writer) as client:
+                await verify(client)
+
+
+asyncio.run(main())

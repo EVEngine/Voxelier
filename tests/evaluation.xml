@@ -1,0 +1,42 @@
+<evaluation>
+  <qa_pair scene="village" field="voxels">
+    <question>Using village.json, how many occupied cells remain after flattening the village?</question>
+    <answer>20605</answer>
+  </qa_pair>
+  <qa_pair scene="village" field="instances">
+    <question>Using village.json, how many named instances does the village contain?</question>
+    <answer>19</answer>
+  </qa_pair>
+  <qa_pair scene="village" field="parts.house">
+    <question>Using village.json, how many cells belong to one unmodified house template?</question>
+    <answer>3500</answer>
+  </qa_pair>
+  <qa_pair scene="village" field="overwrites">
+    <question>Using village.json, how many overlapping placements need review in the village?</question>
+    <answer>0</answer>
+  </qa_pair>
+  <qa_pair scene="village" field="instances.inn.bounds">
+    <question>Using village.json, what are the inclusive world bounds of the inn?</question>
+    <answer>[[31,20,4],[51,34,27]]</answer>
+  </qa_pair>
+  <qa_pair scene="garden" field="voxels">
+    <question>Using garden.json, how many occupied cells will the garden export?</question>
+    <answer>5996</answer>
+  </qa_pair>
+  <qa_pair scene="garden" field="instances">
+    <question>Using garden.json, how many placements does the garden use?</question>
+    <answer>10</answer>
+  </qa_pair>
+  <qa_pair scene="garden" field="parts.table">
+    <question>Using garden.json, how many voxels make up the garden table?</question>
+    <answer>64</answer>
+  </qa_pair>
+  <qa_pair scene="garden" field="floating">
+    <question>Using garden.json, how many garden islands fail the ground test?</question>
+    <answer>0</answer>
+  </qa_pair>
+  <qa_pair scene="garden" field="components">
+    <question>Using garden.json, how many face-connected components does the garden have?</question>
+    <answer>1</answer>
+  </qa_pair>
+</evaluation>
