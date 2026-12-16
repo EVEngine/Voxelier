@@ -21,9 +21,10 @@ const Json generators = Json::parse(R"({
  "tree":[["radius",5,3,15]],"pine":[["radius",5,3,15]],"bench":[["width",9,4,48]],
  "table":[["width",8,4,48]],"lamp":[["height",8,3,40]],"planter":[["width",6,2,48],["seed",0,0,65535]],"custom":[], "tower":[["height",16,10,40]],"rock":[["radius",5,3,12]],"ranger":[["stride",0,-2,2]],"cart":[["width",8,6,20]],"crystal":[["height",9,5,25]],"island":[["width",40,8,64],["height",12,3,30],["seed",42,0,65535]]
 })");
-const std::set<std::string> ops = {"stroke", "smooth", "erode",   "texture",   "terrain",  "mode",  "select", "all",
-                                   "clear",  "box",    "sphere",  "ellipsoid", "cylinder", "cone",  "line",   "curve",
-                                   "rotate", "mirror", "extrude", "paint",     "gradient", "shade", "outline"};
+const std::set<std::string> ops = {"symmetry",  "stroke",   "smooth", "erode",    "texture", "terrain",
+                                   "mode",      "select",   "all",    "clear",    "box",     "sphere",
+                                   "ellipsoid", "cylinder", "cone",   "line",     "curve",   "rotate",
+                                   "mirror",    "extrude",  "paint",  "gradient", "shade",   "outline"};
 void fields(const Json &object, std::set<std::string> allowed)
 {
     require(object.is_object(), "expected object");
@@ -126,7 +127,9 @@ Json catalog()
 {
     return {
         {"generators", generators},
-        {"art", "stroke(x,y,z,X,Y,Z,r,id), smooth(iterations), erode(iterations,minNeighbors), "
+        {"creative", artCatalog()},
+        {"art", "symmetry(mask): reflect new brushes in selection, X=1 Y=2 Z=4, combine by addition, off=0. "
+                "stroke(x,y,z,X,Y,Z,r,id), smooth(iterations), erode(iterations,minNeighbors), "
                 "texture(first,last,scale,seed), terrain(first,last,scale,seed,height). Palette "
                 "ramp(first,last,rgb24,rgb24), dielectric(id,roughness0..100,ior100..250). process program accepts "
                 "palette, edits and optional colors for final quantization."},

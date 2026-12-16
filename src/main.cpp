@@ -53,15 +53,19 @@ void report(const Model &model)
 }
 void usage()
 {
-    std::cerr << "voxelier game source output.glb [lod [rig.json]]\n"
-                 "         voxelize mesh out.vox resolution solid|surface | animate clip.json frames.vox | sheet "
-                 "clip.json out.png view size columns\n"
-                 "         mcp --root DIR | call TOOL args.json [--root DIR] | scene project.json output.vox | analyze "
-                 "input.vox\n"
-                 "         build recipe.nut output.vox | edit input.vox edit.nut output.vox\n"
-                 "         inspect input.vox | extract scene.vox index output.vox | pack output.vox a.vox b.vox ...\n";
+    std::cerr
+        << "voxelier reference image out.vox size depth mode colors | style source out.vox preset | score source\n"
+           "         autorig source rig.json | refine source out.vox view steps\n"
+           "         game source output.glb [lod [rig.json]]\n"
+           "         voxelize mesh out.vox resolution solid|surface | animate clip.json frames.vox | sheet "
+           "clip.json out.png view size columns\n"
+           "         mcp --root DIR | call TOOL args.json [--root DIR] | scene project.json output.vox | analyze "
+           "input.vox\n"
+           "         build recipe.nut output.vox | edit input.vox edit.nut output.vox\n"
+           "         inspect input.vox | extract scene.vox index output.vox | pack output.vox a.vox b.vox ...\n";
 #ifdef VOXELIER_SURFACE
-    std::cerr << "         render input.vox --output view.png [--renderer preview|pathtrace] [--device auto|cpu|gpu]\n"
+    std::cerr << "         sprite source output.png view size\n"
+                 "         render input.vox --output view.png [--renderer preview|pathtrace] [--device auto|cpu|gpu]\n"
                  "             [--views iso,front,top] [--size 512] [--samples 64] [--sun 1.35] [--sky 0.56] [--fog 0] "
                  "[--warmth 0] [--azimuth 0] "
                  "[--exposure 1] [--denoise on|off] [--bloom 0.085]\n";
@@ -79,8 +83,9 @@ int main(int argc, char **argv)
         if (cmd == "render")
             return render(argc, argv);
 #endif
-        if (cmd == "call" || cmd == "mcp" || cmd == "scene" || cmd == "analyze" || cmd == "game" || cmd == "voxelize" ||
-            cmd == "animate" || cmd == "sheet")
+        if (cmd == "call" || cmd == "mcp" || cmd == "scene" || cmd == "analyze" || cmd == "reference" ||
+            cmd == "score" || cmd == "style" || cmd == "autorig" || cmd == "refine" || cmd == "game" ||
+            cmd == "voxelize" || cmd == "animate" || cmd == "sheet" || cmd == "sprite")
             return agent(argc, argv);
         Model m;
         if (cmd == "build" && argc == 4)

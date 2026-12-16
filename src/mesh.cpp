@@ -389,7 +389,7 @@ void raster(Model &m, Face &f, size_t &budget)
 }
 // Keep exact colors if they fit. Otherwise partition the final surface by
 // weighted median cuts, so early triangles cannot monopolize the palette.
-void palette(Model &m)
+void palette(Model &m, int limit = 255)
 {
     struct Bin
     {
@@ -419,7 +419,7 @@ void palette(Model &m)
     std::vector<Group> groups(1);
     for (auto &[c, b] : bins)
         groups[0].push_back(c);
-    while (groups.size() < std::min<size_t>(255, bins.size()))
+    while (groups.size() < std::min<size_t>(limit, bins.size()))
     {
         int best = 0, axis = 0;
         size_t selected = 0;
@@ -518,6 +518,10 @@ void fill(Model &m)
                     m.cells[{x, y, z}] = 1;
 }
 } // namespace
+void indexColors(Model &m, int limit)
+{
+    palette(m, limit);
+}
 Model voxelize(const std::filesystem::path &path, int resolution, bool solid)
 {
     require(resolution >= 2 && resolution <= 256, "resolution must be 2..256");

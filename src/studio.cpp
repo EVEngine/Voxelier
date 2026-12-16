@@ -22,8 +22,28 @@ void Studio::check(Point p) const
     for (int i = 0; i < 3; i++)
         need(p[i] >= 0 && p[i] < model.size[i], "coordinate outside canvas");
 }
-void Studio::combine(const std::map<Point, int> &brush)
+void Studio::combine(const std::map<Point, int> &input)
 {
+    // Reflect the complete brush before CSG so intersection keeps every copy.
+    std::map<Point, int> copies;
+    if (symmetry)
+    {
+        for (auto &[p, id] : input)
+        {
+            for (int mask = symmetry;; mask = (mask - 1) & symmetry)
+            {
+                auto q = p;
+                for (int i = 0; i < 3; i++)
+                    if (mask & (1 << i))
+                        q[i] = lo[i] + hi[i] - q[i];
+                copies[q] = id;
+                need(copies.size() <= 1048576, "symmetry brush too large");
+                if (!mask)
+                    break;
+            }
+        }
+    }
+    auto &brush = symmetry ? copies : input;
     if (op == 0 && model.cells.size() + brush.size() > 1048576)
     {
         auto total = model.cells.size();
@@ -151,6 +171,13 @@ void Studio::command(const std::string &name, const Args &a)
             model.materials[a[0]] = {{"_type", "_emit"},
                                      {"_emit", a[1] == 100 ? "1" : "0." + std::to_string(100 + a[1]).substr(1)},
                                      {"_flux", std::to_string(a[2])}};
+        return;
+    }
+    if (name == "symmetry")
+    {
+        count(1);
+        need(a[0] >= 0 && a[0] <= 7, "symmetry expects XYZ bit mask 0..7");
+        symmetry = a[0];
         return;
     }
     if (name == "mode")

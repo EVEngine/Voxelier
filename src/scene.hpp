@@ -17,6 +17,15 @@ Json analyze(Assembly &, int removeLimit = 0);
 void require(bool condition, std::string message);
 int integer(const Json &, int low, int high);
 std::string gameAsset(const Model &, int, const Json &, Json &);
+void indexColors(Model &, int);
+Model reference(const std::filesystem::path &, int, int, const std::string &, int);
+Json restyle(Model &, const std::string &, const Model *);
+Json autoRig(const Model &);
+Json quality(Assembly &);
+Json artCatalog();
+#ifdef VOXELIER_SURFACE
+Json refine(Model &, const std::string &, int);
+#endif
 Model voxelize(const std::filesystem::path &, int, bool);
 std::vector<Model> animate(const Json &);
 void process(Model &, const Json &);

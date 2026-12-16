@@ -36,9 +36,10 @@ fs::path leaf(const fs::path &root, const std::string &s, std::string ext = "")
                     std::string::npos,
             "use a simple filename under root");
     auto suffix = s.substr(dot);
-    require((ext == "mesh" ? (suffix == ".obj" || suffix == ".gltf" || suffix == ".glb")
-             : ext.empty() ? (suffix == ".vox" || suffix == ".json")
-                           : ext == suffix),
+    require((ext == "image"  ? (suffix == ".png" || suffix == ".jpg" || suffix == ".jpeg")
+             : ext == "mesh" ? (suffix == ".obj" || suffix == ".gltf" || suffix == ".glb")
+             : ext.empty()   ? (suffix == ".vox" || suffix == ".json")
+                             : ext == suffix),
             "expected " + (ext.empty() ? std::string(".vox or .json") : ext));
     auto stem = s.substr(0, dot);
     for (auto &c : stem)
@@ -143,6 +144,27 @@ const std::map<std::string, Tool> tools = {
      {"Render an inline clip to a new transparent PNG atlas, row major, stable camera. See catalog.",
       {"clip", "view", "size", "columns", "output"}}},
 #endif
+    {"voxelier_reference",
+     {"Convert PNG/JPEG to a VOX extrusion, luminance relief or rounded silhouette. Alpha below 128 is empty. Size is "
+      "longest image edge.",
+      {"source", "resolution", "depth", "mode", "colors", "output"}}},
+    {"voxelier_style",
+     {"Recolor diffuse palette by brightness. Use auto, ember, lagoon, forest, frost, orchid or a local PNG/JPEG "
+      "filename.",
+      {"source", "style", "output"}}},
+    {"voxelier_autorig",
+     {"Estimate an editable six-bone walk rig for a front-facing upright biped. Save JSON, inspect before game export.",
+      {"source", "output"}}},
+    {"voxelier_score",
+     {"Check grounding, floating components, singletons and palette contrast. Returns heuristic score, symmetry and "
+      "suggestions.",
+      {"source"}}},
+#ifdef VOXELIER_SURFACE
+    {"voxelier_refine",
+     {"Render and compare palette adjustments in one view. Save the best diffuse palette as VOX with per-trial "
+      "metrics. No geometry changes.",
+      {"source", "view", "steps", "output"}}},
+#endif
     {"voxelier_game",
      {"Export greedy Y-up GLB from JSON/VOX. LOD 0..4. Use rig [] for static or ordered bones "
       "{name,parent,pivot,box,keys}. Inclusive XYZ boxes, keys [seconds,qx,qy,qz,qw].",
@@ -190,6 +212,16 @@ Json list()
                 props[k] = {{"type", "array"}, {"items", {{"type", "object"}}}, {"maxItems", 128}};
             if (k == "output" && id == "voxelier_game")
                 props[k]["description"] = "New .glb filename under root";
+            if (k == "steps" || k == "depth" || k == "colors")
+                props[k] = {{"type", "integer"},
+                            {"minimum", 1},
+                            {"maximum", k == "steps"   ? 6
+                                        : k == "depth" ? 256
+                                                       : 255}};
+            if (k == "mode")
+                props[k]["enum"] = {"flat", "relief", "round"};
+            if (k == "source" && id == "voxelier_reference")
+                props[k]["description"] = "Local PNG or JPEG filename";
             if (k == "fill")
                 props[k]["enum"] = {"surface", "solid"};
             if (k == "source" && id == "voxelier_voxelize")
@@ -262,8 +294,19 @@ Json clipFile(const Json &clip, const fs::path &out, bool sheet, std::string vie
     }
     return info;
 }
-Json call(const fs::path &root, const std::string &id, const Json &a, std::string &image)
+Json call(const fs::path &root, const std::string &id, const Json &a, std::string &image, bool local = false)
 {
+    auto resolve = [&](const std::string &filename, std::string ext = "") -> fs::path {
+        if (!local)
+            return leaf(root, filename, ext);
+        fs::path p = filename;
+        auto suffix = p.extension().string();
+        require(ext == "image" ? (suffix == ".png" || suffix == ".jpg" || suffix == ".jpeg")
+                : ext.empty()  ? (suffix == ".json" || suffix == ".vox")
+                               : suffix == ext,
+                "wrong file extension");
+        return p;
+    };
     require(tools.contains(id), "unknown tool");
     auto &keys = tools.at(id).keys;
     require(a.is_object() && a.size() == keys.size(), "wrong arguments, see tools/list");
@@ -273,7 +316,7 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
         return catalog();
     if (id == "voxelier_create" || id == "voxelier_patch")
     {
-        auto out = leaf(root, a.at("output"), ".json");
+        auto out = resolve(a.at("output"), ".json");
         Json doc;
         if (id == "voxelier_create")
             doc = a.at("scene");
@@ -291,15 +334,52 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
         return info;
     }
     if (id == "voxelier_voxelize")
-        return meshFile(leaf(root, a.at("source"), "mesh"), leaf(root, a.at("output"), ".vox"),
+        return meshFile(leaf(root, a.at("source"), "mesh"), resolve(a.at("output"), ".vox"),
                         integer(a.at("resolution"), 2, 256), a.at("fill"));
     if (id == "voxelier_animate")
-        return clipFile(a.at("clip"), leaf(root, a.at("output"), ".vox"), false);
+        return clipFile(a.at("clip"), resolve(a.at("output"), ".vox"), false);
     if (id == "voxelier_sheet")
         return clipFile(a.at("clip"), leaf(root, a.at("output"), ".png"), true, a.at("view"),
                         integer(a.at("size"), 16, 512), integer(a.at("columns"), 1, 64));
-    auto path = leaf(root, a.at("source"));
+    if (id == "voxelier_reference")
+    {
+        auto m = reference(resolve(a.at("source"), "image"), integer(a.at("resolution"), 2, 256),
+                           integer(a.at("depth"), 1, 256), a.at("mode"), integer(a.at("colors"), 1, 255));
+        exportVox(m, resolve(a.at("output"), ".vox"));
+        return {{"size", m.size}, {"voxels", m.cells.size()}, {"output", a.at("output")}};
+    }
+    auto path = resolve(a.at("source"));
     auto scene = load(path);
+    if (id == "voxelier_score")
+        return quality(scene);
+    if (id == "voxelier_autorig")
+    {
+        auto rig = autoRig(scene.model);
+        save(resolve(a.at("output"), ".json"), rig.dump(2));
+        return {{"rig", rig}, {"output", a.at("output")}};
+    }
+    if (id == "voxelier_style")
+    {
+        std::string name = a.at("style");
+        Model sample;
+        bool file = name.find('.') != std::string::npos;
+        if (file)
+            sample = reference(resolve(name, "image"), 128, 1, "flat", 12);
+        auto report = restyle(scene.model, name, file ? &sample : nullptr);
+        exportVox(scene.model, resolve(a.at("output"), ".vox"));
+        report["output"] = a.at("output");
+        return report;
+    }
+#ifdef VOXELIER_SURFACE
+    if (id == "voxelier_refine")
+    {
+        auto report = refine(scene.model, a.at("view"), integer(a.at("steps"), 1, 6));
+        image = base64(preview(scene.model, a.at("view"), {}));
+        exportVox(scene.model, resolve(a.at("output"), ".vox"));
+        report["output"] = a.at("output");
+        return report;
+    }
+#endif
     if (id == "voxelier_game")
     {
         Json report;
@@ -311,7 +391,7 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
     if (id == "voxelier_process")
     {
         process(scene.model, a.at("program"));
-        exportVox(scene.model, leaf(root, a.at("output"), ".vox"));
+        exportVox(scene.model, resolve(a.at("output"), ".vox"));
         return {{"output", a.at("output")}, {"voxels", scene.model.cells.size()}};
     }
     if (id == "voxelier_inspect")
@@ -349,7 +429,7 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
         return {{"view", a.at("view")}, {"size", 320}};
     }
 #endif
-    auto out = leaf(root, a.at("output"), ".vox");
+    auto out = resolve(a.at("output"), ".vox");
     auto report = id == "voxelier_repair" ? analyze(scene, integer(a.at("max_size"), 1, 1048576)) : scene.info;
     exportVox(scene.model, out);
     report["output"] = a.at("output");
@@ -424,6 +504,47 @@ Json rpc(const fs::path &root, const std::string &line, bool &ready)
 int agent(int argc, char **argv)
 {
     std::string cmd = argv[1];
+#ifdef VOXELIER_SURFACE
+    if (cmd == "sprite" && argc == 6)
+    {
+        auto m = load(argv[2]);
+        int size = integer(parse(argv[5]), 16, 512);
+        save(argv[3], sprites({m.model}, argv[4], size, 1));
+        std::cout << Json({{"size", size}, {"view", argv[4]}}).dump() << "\n";
+        return 0;
+    }
+#endif
+    if (cmd == "reference" || cmd == "style" || cmd == "score" || cmd == "autorig" || cmd == "refine")
+    {
+        int n = cmd == "reference" ? 8 : cmd == "refine" ? 6 : cmd == "style" ? 5 : cmd == "score" ? 3 : 4;
+        require(argc == n, "expected reference image out.vox size depth mode colors | style source out.vox preset | "
+                           "score source | autorig source rig.json | refine source out.vox view steps");
+        auto path = fs::absolute(argv[2]);
+        Json a = {{"source", path.string()}};
+        if (cmd != "score")
+        {
+            auto dest = fs::absolute(argv[3]);
+
+            a["output"] = dest.string();
+        }
+        if (cmd == "reference")
+        {
+            a["resolution"] = parse(argv[4]);
+            a["depth"] = parse(argv[5]);
+            a["mode"] = argv[6];
+            a["colors"] = parse(argv[7]);
+        }
+        if (cmd == "style")
+            a["style"] = argv[4];
+        if (cmd == "refine")
+        {
+            a["view"] = argv[4];
+            a["steps"] = parse(argv[5]);
+        }
+        std::string image;
+        std::cout << call(path.parent_path(), "voxelier_" + cmd, a, image, true).dump() << "\n";
+        return 0;
+    }
     if (cmd == "game" && argc >= 4 && argc <= 6)
     {
         Json report;

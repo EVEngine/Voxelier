@@ -5,6 +5,21 @@ model from a text recipe, inspect it as JSON and export MagicaVoxel VOX 150.
 
 [中文快速入门](docs/usr/start.md) · [Quick start](docs/en/usr/start.md) · [功能边界](docs/dev/scope.md) · [Roadmap](docs/en/dev/scope.md)
 
+## Creative tools
+
+[参考图与反馈](docs/usr/creative.md) · [References and feedback](docs/en/usr/creative.md)
+
+```sh
+voxelier build examples/moth.nut moth.vox
+voxelier sprite moth.vox front.png front 256
+voxelier reference front.png volume.vox 64 14 round 16
+voxelier style volume.vox lilac.vox orchid
+voxelier refine lilac.vox tuned.vox three-quarter 4
+```
+
+Use the engine build for sprite and refine. Both builds support symmetry,
+palette transfer, scoring and automatic rigid walk rigs for upright bipeds.
+
 ## Game assets
 
 [游戏资产生产管线](docs/usr/game.md) · [Game asset pipeline](docs/en/usr/game.md)
@@ -25,8 +40,8 @@ voxelier sheet examples/walk.json examples/ranger.png three-quarter 256 4
 ```
 
 Open examples/player.html after generating the atlas. The engine build exposes
-14 MCP tools including lighting and transparent sprites. The portable core
-provides 11. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
+19 MCP tools including lighting and transparent sprites. The portable core
+provides 15. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
 
 ## Agent workflow
 

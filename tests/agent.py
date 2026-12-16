@@ -44,7 +44,7 @@ def check():
     send(dict(jsonrpc="2.0", method="notifications/initialized"))
     assert request("ping") == {}
     listing = request("tools/list")["tools"]
-    assert len(listing) == 11 + 3 * render
+    assert len(listing) == 15 + 4 * render
     scene = tool("catalog")["example"]
     scene["layers"].append(dict(name="off", visible=False))
     scene["instances"]["clone"] = dict(part="block", at=[24, 20, 0], layer="props")

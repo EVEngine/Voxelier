@@ -18,12 +18,14 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS stdlib/voxelier.n
 file(READ stdlib/voxelier.nut NUT)
 configure_file(cmake/stdlib.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/stdlib.hpp" @ONLY)
 target_include_directories(voxelier_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-add_executable(voxelier src/main.cpp src/agent.cpp src/scene.cpp src/mesh.cpp src/texture.cpp src/game.cpp src/animation.cpp)
+add_executable(voxelier src/main.cpp src/agent.cpp src/scene.cpp src/mesh.cpp src/texture.cpp src/game.cpp src/creative.cpp src/animation.cpp)
 target_include_directories(voxelier SYSTEM PRIVATE third_party)
 target_link_libraries(voxelier PRIVATE voxelier_core)
 include(CTest)
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME creative COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/creative.py"
+        "$<TARGET_FILE:voxelier>" "${VOXELIER_WITH_EVENGINE}")
     add_test(NAME game_asset COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/game.py"
         "$<TARGET_FILE:voxelier>")
     add_test(NAME professional COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/pro.py"

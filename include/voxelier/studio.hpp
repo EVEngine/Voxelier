@@ -13,7 +13,7 @@ class Studio
 
   private:
     Point lo{}, hi{255, 255, 255};
-    int op = 0;
+    int op = 0, symmetry = 0;
     bool selected(Point p) const;
     void check(Point p) const;
     void combine(const std::map<Point, int> &brush);

@@ -74,10 +74,10 @@ Model script(std::istream &input, Model initial)
     sq_setsharedforeignptr(vm, &s);
     sq_setcompilererrorhandler(vm, compile_error);
     sq_pushroottable(vm);
-    for (auto name : {"stroke",   "smooth", "erode",   "texture",  "terrain", "ramp",   "dielectric", "size",
-                      "color",    "mode",   "select",  "all",      "clear",   "box",    "sphere",     "ellipsoid",
-                      "cylinder", "cone",   "line",    "curve",    "rotate",  "mirror", "extrude",    "paint",
-                      "gradient", "shade",  "outline", "quantize", "emit",    "metal",  "glass"})
+    for (auto name : {"symmetry",  "stroke",   "smooth", "erode",   "texture",  "terrain", "ramp",   "dielectric",
+                      "size",      "color",    "mode",   "select",  "all",      "clear",   "box",    "sphere",
+                      "ellipsoid", "cylinder", "cone",   "line",    "curve",    "rotate",  "mirror", "extrude",
+                      "paint",     "gradient", "shade",  "outline", "quantize", "emit",    "metal",  "glass"})
     {
         sq_pushstring(vm, name, -1);
         sq_pushstring(vm, name, -1);

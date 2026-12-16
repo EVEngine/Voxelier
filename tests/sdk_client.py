@@ -4,6 +4,7 @@ import base64
 import json
 import sys
 import tempfile
+import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -51,7 +52,20 @@ async def verify(client, root):
     asset = await call("game",source="jade.vox",output="jade.glb",lod=1,rig=[])
     assert asset["triangles"]==asset["quads"]*2 and (root/"jade.glb").read_bytes()[:4]==b"glTF"
     print("Greedy GLB export via MCP passed")
+    exe = Path(sys.argv[1]).resolve()
+    for asset in ("scout", "moth"):
+        subprocess.check_output([exe, "build", samples.parent/(asset+".nut"), root/(asset+".vox")])
+    rig = await call("autorig",source="scout.vox",output="auto.json")
+    assert len(rig["rig"]) == 6
+    await call("game",source="scout.vox",output="actor.glb",rig=rig["rig"],lod=0)
+    assert (await call("score",source="moth.vox"))["symmetryX"] == 1
+    await call("style",source="moth.vox",style="forest",output="forest.vox")
     if "voxelier_preview" in names:
+        subprocess.check_output([exe,"sprite",root/"moth.vox",root/"ref.png","front","128"])
+        await call("reference",source="ref.png",mode="round",resolution=48,depth=9,colors=12,output="volume.vox")
+        feedback = await call("refine",source="volume.vox",view="iso",steps=2,output="best.vox")
+        assert feedback["after"]["score"] >= feedback["before"]["score"]
+        print("Reference, styles, rig, scoring and feedback passed")
         await call("sheet",clip=clip,output="walk.png",view="iso",columns=4,size=96)
         await call("render",source="jade.vox",output="jade.png",view="iso",light={"fog":0.006,"warmth":0.5})
         assert all((root/name).read_bytes().startswith(b"\x89PNG") for name in ["jade.png","walk.png"])
