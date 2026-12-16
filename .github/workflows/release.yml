@@ -1,0 +1,68 @@
+name: Release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Candidate version (vMAJOR.MINOR.PATCH)
+        type: string
+        required: true
+      publish:
+        description: Complete the existing pre-release (run on its tag)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+jobs:
+  validate:
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify candidate
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -F "project(Voxelier VERSION ${TAG#v} LANGUAGES CXX)" CMakeLists.txt
+  packages:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+    with:
+      package_tag: ${{ github.event.release.tag_name || inputs.tag }}
+  finish:
+    needs: packages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: voxelier-*
+          merge-multiple: true
+      - name: Check four packages
+        run: |
+          test "$(find . -name '*.zip' | wc -l)" -eq 4
+          sha256sum *.zip > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish only a verified pre-release
+        if: github.event_name == 'release' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$GITHUB_REF" = "refs/tags/$TAG"
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = true
+          gh release upload "$TAG" *.zip SHA256SUMS --clobber
+          mkdir verify
+          gh release download "$TAG" --dir verify --pattern '*.zip' --pattern SHA256SUMS
+          cmp SHA256SUMS verify/SHA256SUMS
+          (cd verify && sha256sum -c SHA256SUMS)
+          gh release edit "$TAG" --prerelease=false --latest

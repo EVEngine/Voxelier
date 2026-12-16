@@ -5,12 +5,17 @@ on:
   pull_request:
     branches: [main, dev]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      package_tag:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ inputs.package_tag || 'regular' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,6 +35,18 @@ jobs:
         run: cmake -S . -B build/core -DVOXELIER_WITH_EVENGINE=OFF -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/core --config Release --parallel 3
       - run: ctest --test-dir build/core -C Release --output-on-failure --no-tests=error
+      - name: Package and test extracted core
+        if: inputs.package_tag != ''
+        env:
+          TAG: ${{ inputs.package_tag }}
+        shell: bash
+        run: python tools/package_release.py "$TAG" core build/core
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: inputs.package_tag != ''
+        with:
+          name: voxelier-core-${{ runner.os }}
+          path: dist/*.zip
+          if-no-files-found: error
 
   engine:
     name: Trimmed EVEngine / Windows
@@ -55,3 +72,15 @@ jobs:
       - run: cmake --build build --config Release --target voxelier_engine
       - run: cmake --build build --config Release --target voxelier surface_tests model_tests studio_tests
       - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Package and test extracted engine
+        if: inputs.package_tag != ''
+        env:
+          TAG: ${{ inputs.package_tag }}
+        shell: bash
+        run: python tools/package_release.py "$TAG" engine build
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: inputs.package_tag != ''
+        with:
+          name: voxelier-engine-${{ runner.os }}
+          path: dist/*.zip
+          if-no-files-found: error
