@@ -55,6 +55,22 @@ async def verify(client, root):
     exe = Path(sys.argv[1]).resolve()
     for asset in ("scout", "moth"):
         subprocess.check_output([exe, "build", samples.parent/(asset+".nut"), root/(asset+".vox")])
+    plan = {"size":[9,7,16],"views":{}}
+    for axis in ("front","back","right","left","top","bottom"):
+        for channel in ("color","depth"):
+            name = axis+channel+".png"
+            response = await client.call_tool("voxelier_project",dict(source="scout.vox",output=name,axis=axis,channel=channel))
+            assert base64.b64decode(response.content[1].data)==(root/name).read_bytes()
+        plan["views"][axis]={"image":axis+"color.png"}
+    await call("cutout",source="frontcolor.png",output="clean.png",tolerance=20)
+    await call("reconstruct",plan=plan,output="hull.vox")
+    for axis, view in plan["views"].items():
+        view["depth"]=axis+"depth.png"
+    diff = await call("compare",source="hull.vox",plan=plan)
+    assert diff["agreement"] < 1 and "errorPixels" in diff["views"]["front"]
+    fixed = await call("correct",source="hull.vox",plan=plan,output="fixed.vox")
+    assert fixed["removed"]==19 and fixed["after"]["agreement"]==1
+    print("MCP projection, cutout, reconstruction, comparison and correction passed")
     rig = await call("autorig",source="scout.vox",output="auto.json")
     assert len(rig["rig"]) == 6
     await call("game",source="scout.vox",output="actor.glb",rig=rig["rig"],lod=0)

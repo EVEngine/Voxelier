@@ -54,7 +54,9 @@ void report(const Model &model)
 void usage()
 {
     std::cerr
-        << "voxelier reference image out.vox size depth mode colors | style source out.vox preset | score source\n"
+        << "voxelier project source out.png view color|depth | cutout image out.png tolerance\n"
+           "         reconstruct plan.json out.vox | compare source plan.json | correct source plan.json out.vox\n"
+           "         reference image out.vox size depth mode colors | style source out.vox preset | score source\n"
            "         autorig source rig.json | refine source out.vox view steps\n"
            "         game source output.glb [lod [rig.json]]\n"
            "         voxelize mesh out.vox resolution solid|surface | animate clip.json frames.vox | sheet "
@@ -83,7 +85,8 @@ int main(int argc, char **argv)
         if (cmd == "render")
             return render(argc, argv);
 #endif
-        if (cmd == "call" || cmd == "mcp" || cmd == "scene" || cmd == "analyze" || cmd == "reference" ||
+        if (cmd == "project" || cmd == "cutout" || cmd == "reconstruct" || cmd == "compare" || cmd == "correct" ||
+            cmd == "call" || cmd == "mcp" || cmd == "scene" || cmd == "analyze" || cmd == "reference" ||
             cmd == "score" || cmd == "style" || cmd == "autorig" || cmd == "refine" || cmd == "game" ||
             cmd == "voxelize" || cmd == "animate" || cmd == "sheet" || cmd == "sprite")
             return agent(argc, argv);

@@ -38,6 +38,13 @@ Json artCatalog()
 {
     return {
         {"presets", presets},
+        {"multiview",
+         {{"size", {32, 24, 40}},
+          {"views",
+           {{"front", {{"image", "front.png"}, {"depth", "depth.png"}}},
+            {"right", {{"image", "right.png"}, {"tolerance", 22}}}}}}},
+        {"registration", "Full orthographic canvas. Front +X right, right +Y right, back -X right, left -Y right, top "
+                         "+X right +Y up. Depth 0 near, 255 far. Optional tolerance removes border background."},
         {"palette", "style accepts auto, preset name or a PNG/JPEG filename for 12-color transfer. Emitting, metal and "
                     "glass slots are protected."},
         {"reference", "Alpha >=128. Depth along Y. flat: extrusion, relief: luminance, round: silhouette distance."},

@@ -1,0 +1,33 @@
+{
+  "size": [
+    9,
+    7,
+    16
+  ],
+  "views": {
+    "front": {
+      "image": "front.png",
+      "depth": "front-depth.png"
+    },
+    "right": {
+      "image": "right.png",
+      "depth": "right-depth.png"
+    },
+    "back": {
+      "image": "back.png",
+      "depth": "back-depth.png"
+    },
+    "left": {
+      "image": "left.png",
+      "depth": "left-depth.png"
+    },
+    "top": {
+      "image": "top.png",
+      "depth": "top-depth.png"
+    },
+    "bottom": {
+      "image": "bottom.png",
+      "depth": "bottom-depth.png"
+    }
+  }
+}

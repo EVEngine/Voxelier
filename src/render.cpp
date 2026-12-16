@@ -11,9 +11,9 @@
 #include <set>
 #include <sstream>
 #include <thread>
-#define STB_IMAGE_WRITE_IMPLEMENTATION
+// PNG implementation shared with the orthographic view exporter.
 #define STBI_WRITE_NO_STDIO
-#include <stb_image_write.h>
+#include <stb/stb_image_write.h>
 namespace voxelier
 {
 namespace

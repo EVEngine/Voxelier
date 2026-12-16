@@ -5,6 +5,16 @@ model from a text recipe, inspect it as JSON and export MagicaVoxel VOX 150.
 
 [中文快速入门](docs/usr/start.md) · [Quick start](docs/en/usr/start.md) · [功能边界](docs/dev/scope.md) · [Roadmap](docs/en/dev/scope.md)
 
+## Multi-view reconstruction
+
+[多视图重建](docs/usr/views.md) · [View registration and generation](docs/en/usr/views.md)
+
+Export aligned color and depth maps with `voxelier project`. Use
+`voxelier reconstruct views.json model.vox`, compare the projections and correct
+a copy. The optional Python and Pillow adapter accepts a local four-view sheet
+or an explicitly configured image service. Run
+`python tests/views_provider.py path/to/voxelier` for a loopback test.
+
 ## Creative tools
 
 [参考图与反馈](docs/usr/creative.md) · [References and feedback](docs/en/usr/creative.md)
@@ -40,8 +50,8 @@ voxelier sheet examples/walk.json examples/ranger.png three-quarter 256 4
 ```
 
 Open examples/player.html after generating the atlas. The engine build exposes
-19 MCP tools including lighting and transparent sprites. The portable core
-provides 15. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
+24 MCP tools including lighting and transparent sprites. The portable core
+provides 20. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
 
 ## Agent workflow
 

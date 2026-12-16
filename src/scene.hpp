@@ -23,6 +23,9 @@ Json restyle(Model &, const std::string &, const Model *);
 Json autoRig(const Model &);
 Json quality(Assembly &);
 Json artCatalog();
+std::string cutout(const std::filesystem::path &, int);
+std::string projection(const Model &, const std::string &, bool);
+Json multiView(const std::filesystem::path &, const Json &, Model &, const std::string &);
 #ifdef VOXELIER_SURFACE
 Json refine(Model &, const std::string &, int);
 #endif

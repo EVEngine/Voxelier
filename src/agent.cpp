@@ -86,7 +86,6 @@ Assembly load(const fs::path &path)
     a.info = {{"size", a.model.size}, {"voxels", a.model.cells.size()}};
     return a;
 }
-#ifdef VOXELIER_SURFACE
 std::string base64(const std::string &bytes)
 {
     const char *alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -109,7 +108,6 @@ std::string base64(const std::string &bytes)
         out += '=';
     return out;
 }
-#endif
 struct Tool
 {
     std::string description;
@@ -144,6 +142,20 @@ const std::map<std::string, Tool> tools = {
      {"Render an inline clip to a new transparent PNG atlas, row major, stable camera. See catalog.",
       {"clip", "view", "size", "columns", "output"}}},
 #endif
+    {"voxelier_project",
+     {"Export a full-canvas orthographic color or depth PNG for reconstruction. Returns the image.",
+      {"source", "output", "axis", "channel"}}},
+    {"voxelier_cutout",
+     {"Remove border-connected background using corner color and RGB tolerance. Output a transparent PNG.",
+      {"source", "output", "tolerance"}}},
+    {"voxelier_reconstruct",
+     {"Intersect registered silhouettes and optional depth maps into a new VOX. See catalog for plan example.",
+      {"plan", "output"}}},
+    {"voxelier_compare",
+     {"Measure per-view silhouette IoU, error pixel bounds and depth mismatches. Read only.", {"source", "plan"}}},
+    {"voxelier_correct",
+     {"Carve contradicted cells and add missing ray support. Write new VOX and report agreement before and after.",
+      {"source", "plan", "output"}}},
     {"voxelier_reference",
      {"Convert PNG/JPEG to a VOX extrusion, luminance relief or rounded silhouette. Alpha below 128 is empty. Size is "
       "longest image edge.",
@@ -218,9 +230,18 @@ Json list()
                             {"maximum", k == "steps"   ? 6
                                         : k == "depth" ? 256
                                                        : 255}};
+            if (k == "axis")
+                props[k]["enum"] = {"front", "back", "left", "right", "top", "bottom"};
+            if (k == "channel")
+                props[k]["enum"] = {"color", "depth"};
+            if (k == "tolerance")
+                props[k] = {{"type", "integer"}, {"minimum", 0}, {"maximum", 255}};
+            if (k == "plan")
+                props[k] = Json::parse(
+                    R"({"type":"object","required":["size","views"],"properties":{"size":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":1,"maximum":256}},"colors":{"type":"integer","minimum":1,"maximum":255},"views":{"type":"object","minProperties":2,"maxProperties":6,"additionalProperties":{"type":"object","required":["image"],"properties":{"image":{"type":"string"},"depth":{"type":"string"},"tolerance":{"type":"integer"}}}}}})");
             if (k == "mode")
                 props[k]["enum"] = {"flat", "relief", "round"};
-            if (k == "source" && id == "voxelier_reference")
+            if (k == "source" && (id == "voxelier_reference" || id == "voxelier_cutout"))
                 props[k]["description"] = "Local PNG or JPEG filename";
             if (k == "fill")
                 props[k]["enum"] = {"surface", "solid"};
@@ -228,7 +249,8 @@ Json list()
                 props[k]["description"] = "Simple .obj, .gltf or .glb filename under root";
             if (k == "light")
                 props[k] = {{"type", "object"}};
-            if (k == "output" && (id == "voxelier_sheet" || id == "voxelier_render"))
+            if (k == "output" && (id == "voxelier_sheet" || id == "voxelier_render" || id == "voxelier_project" ||
+                                  id == "voxelier_cutout"))
                 props[k]["description"] = "New .png filename under root";
             if (k == "view")
                 props[k]["enum"] = {"iso", "front", "back", "left", "right", "top", "bottom", "three-quarter"};
@@ -341,6 +363,36 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
     if (id == "voxelier_sheet")
         return clipFile(a.at("clip"), leaf(root, a.at("output"), ".png"), true, a.at("view"),
                         integer(a.at("size"), 16, 512), integer(a.at("columns"), 1, 64));
+    if (id == "voxelier_cutout" || id == "voxelier_project")
+    {
+        auto output = resolve(a.at("output"), ".png");
+        std::string bytes;
+        if (id == "voxelier_cutout")
+            bytes = cutout(resolve(a.at("source"), "image"), integer(a.at("tolerance"), 0, 255));
+        else
+        {
+            auto channel = a.at("channel").get<std::string>();
+            require(channel == "color" || channel == "depth", "expected color or depth");
+            bytes = projection(load(resolve(a.at("source"))).model, a.at("axis"), channel == "depth");
+        }
+        save(output, bytes);
+        if (!local && bytes.size() <= 524288)
+            image = base64(bytes);
+        return {{"output", a.at("output")}, {"bytes", bytes.size()}};
+    }
+    if (id == "voxelier_reconstruct" || id == "voxelier_compare" || id == "voxelier_correct")
+    {
+        Model model;
+        if (id != "voxelier_reconstruct")
+            model = load(resolve(a.at("source"))).model;
+        auto stats = multiView(root, a.at("plan"), model, id.substr(9));
+        if (id != "voxelier_compare")
+        {
+            exportVox(model, resolve(a.at("output"), ".vox"));
+            stats["output"] = a.at("output");
+        }
+        return stats;
+    }
     if (id == "voxelier_reference")
     {
         auto m = reference(resolve(a.at("source"), "image"), integer(a.at("resolution"), 2, 256),
@@ -504,6 +556,35 @@ Json rpc(const fs::path &root, const std::string &line, bool &ready)
 int agent(int argc, char **argv)
 {
     std::string cmd = argv[1];
+    if (cmd == "cutout" || cmd == "project" || cmd == "compare" || cmd == "reconstruct" || cmd == "correct")
+    {
+        int expected = cmd == "project" ? 6 : (cmd == "cutout" || cmd == "correct" ? 5 : 4);
+        require(argc == expected,
+                "expected project source out.png view color|depth, cutout image out.png tolerance, compare source "
+                "plan.json, reconstruct plan.json out.vox or correct source plan.json out.vox");
+        Json args = Json::object();
+        fs::path root = ".";
+        if (cmd != "reconstruct")
+            args["source"] = argv[2];
+        if (cmd != "compare")
+            args["output"] = argv[cmd == "correct" ? 4 : 3];
+        if (cmd == "cutout")
+            args["tolerance"] = parse(argv[4]);
+        else if (cmd == "project")
+        {
+            args["axis"] = argv[4];
+            args["channel"] = argv[5];
+        }
+        else
+        {
+            auto plan = fs::absolute(argv[cmd == "reconstruct" ? 2 : 3]);
+            args["plan"] = read(plan);
+            root = plan.parent_path();
+        }
+        std::string image;
+        std::cout << call(root, "voxelier_" + cmd, args, image, true).dump() << "\n";
+        return 0;
+    }
 #ifdef VOXELIER_SURFACE
     if (cmd == "sprite" && argc == 6)
     {
