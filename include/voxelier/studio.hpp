@@ -18,6 +18,7 @@ class Studio
     void check(Point p) const;
     void combine(const std::map<Point, int> &brush);
     void transform(const std::string &, const std::vector<int> &);
+    void art(const std::string &, const std::vector<int> &);
     void style(const std::string &, const std::vector<int> &);
 };
 /// Execute trusted Squirrel source in a fresh VM without file or process bindings.

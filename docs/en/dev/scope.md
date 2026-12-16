@@ -8,6 +8,6 @@ Voxelier authors offline voxel assets. External agents supply reasoning. EVEngin
 - 3 Squirrel build and edit are available. The stdio MCP server and seeded planters are available.
 - 4 Feedback. Orthographic CPU and Vulkan rendering work. Component diagnostics and optional floating island removal are available.
 - 5 Composition. Named parts, layers, instances and static scenes. Embedded Squirrel generators cover buildings, plants and furniture.
-- 6 Extensions. Mesh voxelization, rigid and frame animation, and sprite sheets.
+- 6 Static mesh voxelization, component tracks, frame edits and transparent sprite sheets are available.
 
 A full GUI, infinite worlds and in-process AI training are outside scope. Skeletal skinning remains undecided.

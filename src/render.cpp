@@ -39,8 +39,19 @@ void cpuRender(const Scene &scene, Pixels &pixels, int samples)
                 for (int x = 0; x < n; x++)
                 {
                     vec3 sum(0);
+                    int covered = 0;
                     for (int s = 0; s < samples; s++)
+                    {
                         sum += tracer.samplePixel(x, y, s);
+                        if (tracer.guide > 0)
+                            ++covered;
+                    }
+                    if (scene.p.atmosphere.w > 0)
+                    {
+                        tracer.guide = float(covered) / samples;
+                        if (covered)
+                            sum *= float(samples) / covered;
+                    }
                     pixels[y * n + x] = vec4(sum, tracer.guide);
                 }
         });
@@ -57,6 +68,7 @@ struct Options
 {
     bool denoise = true;
     int size = 512, samples = 0;
+    float fog = 0, warmth = 0, azimuth = 0;
     float bloom = 0.085f;
     float sun = 1.35f, sky = 0.56f, exposure = 1;
     std::string renderer = "preview", device = "auto", views = "iso", output;
@@ -65,6 +77,7 @@ Scene prepare(const Model &model, const Options &opt)
 {
     Scene scene;
     auto [w, h, z] = model.size;
+    scene.p.atmosphere = {opt.fog, opt.warmth, radians(opt.azimuth), 0};
     scene.p.dims = {w, h, z, opt.size};
     scene.p.pass = {0, 0, opt.renderer == "preview" ? 4 : 8, 0};
     scene.grid.resize(w * h * z);
@@ -77,7 +90,7 @@ Scene prepare(const Model &model, const Options &opt)
         auto c = model.rgba[id - 1];
         eve::graphics::PathMaterial mat;
         mat.baseColor = pow(vec3(c & 255, (c >> 8) & 255, (c >> 16) & 255) / 255.0f, vec3(2.2f));
-        bool glass = false;
+        float glass = 0;
         auto found = model.materials.find(id);
         if (found != model.materials.end())
         {
@@ -91,10 +104,11 @@ Scene prepare(const Model &model, const Options &opt)
                 mat.emission = mat.baseColor * read("_emit", 1.f) * std::exp2(std::min(read("_flux", 0.f), 8.f) + 2.f);
             if (type == "_metal")
                 mat.metallic = std::clamp(read("_metal", 1.f), 0.f, 1.f);
-            glass = type == "_glass";
+            if (type == "_glass")
+                glass = std::clamp(read("_ri", 1.f + read("_ior", .5f)), 1.f, 2.5f);
         }
         scene.data[2 * id] = vec4(mat.baseColor, mat.roughness);
-        scene.data[2 * id + 1] = vec4(mat.emission, glass ? -1.f : mat.metallic);
+        scene.data[2 * id + 1] = vec4(mat.emission, glass ? -glass : mat.metallic);
     }
     for (auto &[q, id] : model.cells)
     {
@@ -218,7 +232,7 @@ void glow(Pixels &pixels, const Options &opt)
             pixels[i] += a[i] * (opt.bloom * 0.5f);
     }
 }
-void png(std::ostream &file, const Pixels &pixels, const Options &opt)
+std::vector<unsigned char> tone(const Pixels &pixels, const Options &opt)
 {
     std::vector<unsigned char> bytes;
     bytes.reserve(3 * pixels.size());
@@ -236,6 +250,11 @@ void png(std::ostream &file, const Pixels &pixels, const Options &opt)
         }
     }
 
+    return bytes;
+}
+void png(std::ostream &file, const Pixels &pixels, const Options &opt)
+{
+    auto bytes = tone(pixels, opt);
     auto write = [](void *f, void *b, int n) { static_cast<std::ostream *>(f)->write(static_cast<char *>(b), n); };
     if (!file || !stbi_write_png_to_func(write, static_cast<std::ostream *>(&file), opt.size, opt.size, 3, bytes.data(),
                                          opt.size * 3))
@@ -245,11 +264,57 @@ void png(std::ostream &file, const Pixels &pixels, const Options &opt)
         throw std::runtime_error("PNG write failed");
 }
 } // namespace
-std::string preview(const Model &model, const std::string &view)
+std::string sprites(const std::vector<Model> &frames, const std::string &view, int size, int columns)
+{
+    int rows = (int(frames.size()) + columns - 1) / columns;
+    int w = columns * size, h = rows * size;
+    if (w > 8192 || h > 8192 || w * h > 16777216)
+        throw std::runtime_error("atlas too large");
+    Options opt;
+    opt.size = size;
+    opt.samples = 8;
+    Model bounds;
+    for (auto &m : frames)
+        bounds.cells.insert(m.cells.begin(), m.cells.end());
+    std::vector<unsigned char> rgba(size_t(w) * h * 4);
+    for (int i = 0; i < int(frames.size()); i++)
+    {
+        auto scene = prepare(frames[i], opt);
+        camera(scene, bounds, opt, view);
+        scene.p.atmosphere.w = 1;
+        Pixels pixels(size * size);
+        cpuRender(scene, pixels, opt.samples);
+        auto rgb = tone(pixels, opt);
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int j = y * size + x, k = ((i / columns * size + y) * w + i % columns * size + x) * 4;
+                for (int c = 0; c < 3; c++)
+                    rgba[k + c] = rgb[j * 3 + c];
+                rgba[k + 3] = static_cast<unsigned char>(pixels[j].w * 255 + .5f);
+            }
+    }
+    std::string bytes;
+    auto write = [](void *f, void *b, int n) { static_cast<std::string *>(f)->append(static_cast<char *>(b), n); };
+    if (!stbi_write_png_to_func(write, &bytes, w, h, 4, rgba.data(), w * 4))
+        throw std::runtime_error("cannot encode sheet");
+    return bytes;
+}
+std::string preview(const Model &model, const std::string &view, const std::map<std::string, float> &light)
 {
     Options opt;
     opt.size = 320;
     opt.samples = 8;
+    if (!light.empty())
+    {
+        opt.samples = 16;
+        opt.renderer = "pathtrace";
+        opt.fog = light.at("fog");
+        opt.warmth = light.at("warmth");
+        opt.azimuth = light.at("azimuth");
+        opt.sun = light.at("sun");
+        opt.sky = light.at("sky");
+    }
     auto scene = prepare(model, opt);
     camera(scene, model, opt, view);
     Pixels pixels(opt.size * opt.size);
@@ -278,6 +343,12 @@ int render(int argc, char **argv)
             opt.denoise = value == "on";
         else if (key == "--bloom")
             opt.bloom = number(value, 0.f, 1.f);
+        else if (key == "--fog")
+            opt.fog = number(value, 0.f, 1.f);
+        else if (key == "--warmth")
+            opt.warmth = number(value, 0.f, 1.f);
+        else if (key == "--azimuth")
+            opt.azimuth = number(value, -360.f, 360.f);
         else if (key == "--sun")
             opt.sun = number(value, 0.f, 16.f);
         else if (key == "--sky")

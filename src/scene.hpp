@@ -1,5 +1,6 @@
 #pragma once
 #include "voxelier/studio.hpp"
+#include <filesystem>
 #include <nlohmann/json.hpp>
 namespace voxelier
 {
@@ -15,7 +16,11 @@ Assembly assemble(const Json &);
 Json analyze(Assembly &, int removeLimit = 0);
 void require(bool condition, std::string message);
 int integer(const Json &, int low, int high);
+Model voxelize(const std::filesystem::path &, int, bool);
+std::vector<Model> animate(const Json &);
+void process(Model &, const Json &);
 #ifdef VOXELIER_SURFACE
-std::string preview(const Model &, const std::string &);
+std::string sprites(const std::vector<Model> &, const std::string &, int, int);
+std::string preview(const Model &, const std::string &, const std::map<std::string, float> &);
 #endif
 } // namespace voxelier

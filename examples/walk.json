@@ -1,0 +1,136 @@
+{
+  "fps": 8,
+  "scene": {
+    "size": [36,20,24],
+    "layers": [
+      {
+        "name": "actors"
+      }
+    ],
+    "parts": {
+      "scout": {
+        "generator": "ranger"
+      }
+    },
+    "instances": {
+      "walker": {
+        "part": "scout",
+        "at": [0,0,0],
+        "layer": "actors"
+      }
+    }
+  },
+  "tracks": {
+    "walker": [
+      [0,3,10,0,0],
+      [7,3,0,0,0]
+    ]
+  },
+  "frames": [
+    {
+      "parts": {
+        "scout": {
+          "args": [0]
+        }
+      },
+      "instances": {
+        "walker": {
+          "edits": []
+        }
+      }
+    },
+    {
+      "parts": {
+        "scout": {
+          "args": [1]
+        }
+      },
+      "instances": {
+        "walker": {
+          "edits": []
+        }
+      }
+    },
+    {
+      "parts": {
+        "scout": {
+          "args": [2]
+        }
+      },
+      "instances": {
+        "walker": {
+          "edits": []
+        }
+      }
+    },
+    {
+      "parts": {
+        "scout": {
+          "args": [1]
+        }
+      },
+      "instances": {
+        "walker": {
+          "edits": []
+        }
+      }
+    },
+    {
+      "parts": {
+        "scout": {
+          "args": [0]
+        }
+      },
+      "instances": {
+        "walker": {
+          "edits": []
+        }
+      }
+    },
+    {
+      "parts": {
+        "scout": {
+          "args": [-1]
+        }
+      },
+      "instances": {
+        "walker": {
+          "edits": [
+            ["select",0,0,9,8,6,9],
+            ["paint",14]
+          ]
+        }
+      }
+    },
+    {
+      "parts": {
+        "scout": {
+          "args": [-2]
+        }
+      },
+      "instances": {
+        "walker": {
+          "edits": [
+            ["select",0,0,9,8,6,9],
+            ["paint",14]
+          ]
+        }
+      }
+    },
+    {
+      "parts": {
+        "scout": {
+          "args": [-1]
+        }
+      },
+      "instances": {
+        "walker": {
+          "edits": [
+            ["select",0,0,9,8,6,9],
+            ["paint",14]
+          ]
+        }
+      }
+    }
+  ]
+}

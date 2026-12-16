@@ -19,11 +19,11 @@ namespace
 const Json generators = Json::parse(R"({
  "house":[["halfWidth",10,10,22],["depth",14,12,40],["height",10,10,24]],
  "tree":[["radius",5,3,15]],"pine":[["radius",5,3,15]],"bench":[["width",9,4,48]],
- "table":[["width",8,4,48]],"lamp":[["height",8,3,40]],"planter":[["width",6,2,48],["seed",0,0,65535]],"custom":[]
+ "table":[["width",8,4,48]],"lamp":[["height",8,3,40]],"planter":[["width",6,2,48],["seed",0,0,65535]],"custom":[], "tower":[["height",16,10,40]],"rock":[["radius",5,3,12]],"ranger":[["stride",0,-2,2]],"cart":[["width",8,6,20]],"crystal":[["height",9,5,25]],"island":[["width",40,8,64],["height",12,3,30],["seed",42,0,65535]]
 })");
-const std::set<std::string> ops = {"mode",      "select",   "all",   "clear",    "box",   "sphere",
-                                   "ellipsoid", "cylinder", "cone",  "line",     "curve", "rotate",
-                                   "mirror",    "extrude",  "paint", "gradient", "shade", "outline"};
+const std::set<std::string> ops = {"stroke", "smooth", "erode",   "texture",   "terrain",  "mode",  "select", "all",
+                                   "clear",  "box",    "sphere",  "ellipsoid", "cylinder", "cone",  "line",   "curve",
+                                   "rotate", "mirror", "extrude", "paint",     "gradient", "shade", "outline"};
 void fields(const Json &object, std::set<std::string> allowed)
 {
     require(object.is_object(), "expected object");
@@ -53,11 +53,15 @@ void edit(Model &m, const Json &spec, bool palette = false)
     {
         require(cmd.is_array() && !cmd.empty() && cmd.size() <= 16, "expected [command, integers...]");
         auto op = cmd.at(0).get<std::string>();
-        require(palette ? (op == "color" || op == "emit" || op == "glass" || op == "metal") : ops.contains(op),
+        require(palette ? (op == "ramp" || op == "dielectric" || op == "color" || op == "emit" || op == "glass" ||
+                           op == "metal")
+                        : ops.contains(op),
                 "unsupported command: " + op);
         std::vector<int> args;
         for (size_t i = 1; i < cmd.size(); ++i)
-            args.push_back(integer(cmd[i], -255, op == "color" ? 16777215 : 255));
+            args.push_back(integer(
+                cmd[i], -255,
+                (op == "ramp" || op == "color") ? 16777215 : (op == "texture" || op == "terrain" ? 65535 : 256)));
         studio.command(op, args);
     }
     m = std::move(studio.model);
@@ -104,10 +108,31 @@ Model buildPart(const Json &part, const Model &palette)
     return m;
 }
 } // namespace
+void process(Model &m, const Json &program)
+{
+    fields(program, {"palette", "edits", "colors"});
+    edit(m, program, true);
+    edit(m, program);
+    require(!m.cells.empty(), "empty edit");
+    if (program.contains("colors"))
+    {
+        Studio s;
+        s.model = std::move(m);
+        s.command("quantize", {integer(program.at("colors"), 1, 255)});
+        m = std::move(s.model);
+    }
+}
 Json catalog()
 {
     return {
         {"generators", generators},
+        {"art", "stroke(x,y,z,X,Y,Z,r,id), smooth(iterations), erode(iterations,minNeighbors), "
+                "texture(first,last,scale,seed), terrain(first,last,scale,seed,height). Palette "
+                "ramp(first,last,rgb24,rgb24), dielectric(id,roughness0..100,ior100..250). process program accepts "
+                "palette, edits and optional colors for final quantization."},
+        {"clip", "Object with scene, fps (1..60), frames (1..64 independent scene merge patches), optional tracks "
+                 "mapping instance names to sorted [frame,x,y,z,turns] arrays starting at frame 0. Linear translation, "
+                 "stepped rotation. PACK uses shared palette."},
         {"parameterOrder", "[name,default,min,max]; args positional, trailing defaults optional"},
         {"commands", ops},
         {"palette", "color(id,rgb24), emit(id,strength0..100,power0..4), metal/glass(id,roughness0..100). IDs 1..20: "
@@ -116,7 +141,7 @@ Json catalog()
         {"syntax",
          "Arrays [name, integer arguments...]. box/select(x,y,z,X,Y,Z[,id only for box]), sphere(x,y,z,r,id), "
          "ellipsoid(x,y,z,rx,ry,rz,id), cone/cylinder(x,y,z,r,h,id), line/curve(2 or 4 xyz points,id), mode(0 union/1 "
-         "subtract/2 intersect), all(), clear(), paint/shade/outline(id), mirror(axis), rotate(axis,turns), "
+         "subtract/2 intersect), all(), clear(), paint/shade/outline(id), mirror(axis,value), rotate(axis,turns), "
          "extrude(axis,distance), gradient(axis,first,last). XYZ axes 0,1,2."},
         {"coordinates", "Z up. Part canvas 64 cubed. Inclusive edits. Turns CCW around local Z then align occupied "
                         "minimum to at. Later layers overwrite; within layer last lexical instance wins."},

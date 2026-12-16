@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxelier · 巡林员</title>
+<style>
+*{box-sizing:border-box} body{margin:0;min-height:100vh;display:grid;place-items:center;background:#11262d;color:#fdf2d8;font:16px system-ui}
+main{width:min(92vw,610px);padding:28px} header,footer{display:flex;align-items:center;justify-content:space-between;gap:16px}
+h1{font-size:24px;margin:10px 0}small,output{font:14px monospace;color:#ffc477;letter-spacing:1px}
+canvas{display:block;width:100%;margin:15px auto 24px;background:radial-gradient(ellipse at 50% 45%,#427168,#1a4146);border-radius:18px;image-rendering:pixelated}
+input{width:100%;accent-color:#faaf57}button,select{font:inherit;border:0;padding:8px 16px;border-radius:10px;background:#ffc477;color:#162e34;white-space:nowrap;cursor:pointer}select{background:#265057;color:white}
+</style>
+<main><small>VOXELIER / MOTION STUDY 01</small>
+<header><h1>巡林员 · 行走</h1><output id="counter">01 / 08</output></header>
+<canvas width="256" height="256" aria-label="巡林员体素动画"></canvas>
+<footer><button id="toggle">暂停</button><input aria-label="帧" type="range" min="0" max="7" value="0"><select aria-label="帧率"><option>4 fps</option><option selected>8 fps</option><option>12 fps</option></select></footer>
+<p id="status">8 帧 · 每帧 256 × 256 · 透明背景</p></main>
+<script>
+const img=new Image(),ctx=document.querySelector('canvas').getContext('2d');
+const range=document.querySelector('input'),rate=document.querySelector('select');
+const toggle=document.querySelector('#toggle'),counter=document.querySelector('#counter');
+let current=0,timer;
+function draw(frame){
+ current=frame;range.value=frame;counter.textContent='0'+(frame+1)+' / 08';
+ ctx.clearRect(0,0,256,256);
+ ctx.drawImage(img,frame%4*256,Math.floor(frame/4)*256,256,256,0,0,256,256);
+}
+function play(run){
+ clearInterval(timer);timer=null;
+ if(run)timer=setInterval(()=>draw((current+1)%8),1000/parseInt(rate.value,10));
+ toggle.textContent=run?'暂停':'播放';
+}
+toggle.onclick=()=>play(!timer);
+range.oninput=()=>{play(false);draw(Number(range.value))};
+rate.onchange=()=>play(true);
+img.onload=()=>{draw(0);play(!matchMedia('(prefers-reduced-motion: reduce)').matches)};
+img.onerror=()=>document.querySelector('#status').textContent='请先生成 ranger.png';
+img.src='ranger.png';
+</script></html>

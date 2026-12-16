@@ -86,3 +86,62 @@ vx.planter <- function(x,y,z,w=6,seed=0) {
         ::box(x+i,j,z+3,x+i,j,z+3,seed>32767?15:16);
     }
 }
+vx.tower <- function(x,y,z,h=16) {
+    ::cylinder(x+7,y+7,z,5,h,13);
+    for(local k=2;k<h;k+=5) ::cylinder(x+7,y+7,z+k,5,1,12);
+    ::box(x+6,y+2,z,x+8,y+3,z+4,2);
+    ::box(x+7,y+2,z+h-4,x+7,y+2,z+h-2,7);
+    ::box(x+12,y+7,z+h-4,x+12,y+7,z+h-2,7);
+    ::cylinder(x+7,y+7,z+h,6,1,2);
+    ::cone(x+7,y+7,z+h+1,7,10,19);
+    ::box(x+7,y+7,z+h+10,x+7,y+7,z+h+12,3);
+    ::box(x+8,y+7,z+h+11,x+11,y+7,z+h+12,5);
+}
+vx.rock <- function(x,y,z,r=5) {
+    ::ellipsoid(x+r,y+r,z+r-1,r,r-1,r-1,12);
+    ::ellipsoid(x+r+1,y+r,z+r,r-2,r-2,r,13);
+}
+vx.crystal <- function(x,y,z,h=9) {
+    ::cylinder(x+2,y+2,z,2,h-3,14);
+    ::cone(x+2,y+2,z+h-3,2,4,20);
+    ::box(x+2,y,z+1,x+2,y,z+h-4,7);
+}
+vx.cart <- function(x,y,z,w=8) {
+    foreach(i in [x+1,x+w-2]) foreach(j in [y,y+6]){
+        ::box(i-1,j,z,i+1,j,z+2,1);
+        ::box(i,j,z+1,i,j,z+1,13);
+    }
+    ::box(x,y+1,z+2,x+w-1,y+5,z+3,2);
+    ::box(x,y,z+3,x+w-1,y+6,z+3,3);
+    ::box(x,y+1,z+4,x+w-1,y+1,z+5,3);
+    ::box(x,y+5,z+4,x+w-1,y+5,z+5,3);
+    ::box(x+1,y+2,z+4,x+w-2,y+4,z+5,18);
+}
+vx.ranger <- function(x,y,z,stride=0) {
+    foreach(i in [2,5]){
+        local j=3+(i==2?stride:-stride);
+        ::box(x+i,y+j,z,x+i+1,y+j+1,z+1,1);
+        ::box(x+i,y+j,z+1,x+i,y+j,z+3,8);
+        ::box(x+i,y+(j<3?j:3),z+3,x+i,y+(j>3?j:3),z+3,8);
+    }
+    ::box(x+2,y+2,z+4,x+6,y+5,z+8,9);
+    ::box(x+2,y+2,z+5,x+6,y+5,z+5,2);
+    ::box(x+4,y+1,z+5,x+4,y+1,z+5,3);
+    foreach(i in [1,7]){
+        ::box(x+i,y+2,z+6,x+i,y+4,z+8,8);
+        local swing=3+(i==1?-stride:stride);
+        ::box(x+i,y+(swing<3?swing:3),z+6,x+i,y+(swing>3?swing:3),z+6,8);
+        ::box(x+i,y+swing,z+5,x+i,y+swing+1,z+5,18);
+    }
+    ::box(x+1,y+1,z+9,x+7,y+5,z+9,6);
+    ::box(x+2,y+1,z+10,x+6,y+5,z+13,18);
+    foreach(i in [3,5]) ::box(x+i,y,z+11,x+i,y,z+11,1);
+    ::box(x,y,z+13,x+8,y+6,z+13,2);
+    ::box(x+2,y+1,z+14,x+6,y+5,z+15,3);
+    ::box(x+2,y+1,z+14,x+6,y+1,z+14,5);
+}
+vx.island <- function(x,y,z,w=40,h=12,seed=42) {
+    ::select(x,y,z,x+w-1,y+w-1,z+h-1);
+    ::terrain(8,11,w/2,seed,h);
+    ::all();
+}

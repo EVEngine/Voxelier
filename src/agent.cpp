@@ -36,7 +36,9 @@ fs::path leaf(const fs::path &root, const std::string &s, std::string ext = "")
                     std::string::npos,
             "use a simple filename under root");
     auto suffix = s.substr(dot);
-    require((suffix == ".vox" || suffix == ".json") && (ext.empty() || ext == suffix),
+    require((ext == "mesh" ? (suffix == ".obj" || suffix == ".gltf" || suffix == ".glb")
+             : ext.empty() ? (suffix == ".vox" || suffix == ".json")
+                           : ext == suffix),
             "expected " + (ext.empty() ? std::string(".vox or .json") : ext));
     auto stem = s.substr(0, dot);
     for (auto &c : stem)
@@ -133,6 +135,24 @@ const std::map<std::string, Tool> tools = {
       "details first.",
       {"source", "max_size", "output"}}},
 #ifdef VOXELIER_SURFACE
+    {"voxelier_render",
+     {"Save and return a CPU path-traced PNG. Optional light fields fog and warmth 0..1, azimuth -360..360 degrees, "
+      "sun and sky 0..16.",
+      {"source", "view", "light", "output"}}},
+    {"voxelier_sheet",
+     {"Render an inline clip to a new transparent PNG atlas, row major, stable camera. See catalog.",
+      {"clip", "view", "size", "columns", "output"}}},
+#endif
+    {"voxelier_voxelize",
+     {"Convert a local OBJ, glTF or GLB mesh to a new VOX. Resolution is longest axis.",
+      {"source", "resolution", "fill", "output"}}},
+    {"voxelier_process",
+     {"Apply program {palette,edits,colors} to flattened JSON or VOX. Outputs new VOX. See catalog for sculpt, "
+      "texture, terrain and quantization.",
+      {"source", "program", "output"}}},
+    {"voxelier_animate",
+     {"Compile an inline clip to VOX PACK frames. Save returned fps separately. See catalog.", {"clip", "output"}}},
+#ifdef VOXELIER_SURFACE
     {"voxelier_preview",
      {"Render a 320px PNG from iso, front, back, left, right, top or three-quarter view.", {"source", "view"}}},
 #endif
@@ -150,6 +170,24 @@ Json list()
             props[k] = {{"type", k == "scene" || k == "patch" ? "object" : k == "max_size" ? "integer" : "string"}};
             if (k == "source" || k == "output")
                 props[k]["description"] = "Simple filename under server root (.json or .vox), no directories.";
+            if (k == "clip" || k == "program")
+                props[k] = {{"type", "object"}};
+            if (k == "size" || k == "columns" || k == "resolution")
+                props[k] = {{"type", "integer"},
+                            {"minimum", k == "columns" ? 1
+                                        : k == "size"  ? 16
+                                                       : 2},
+                            {"maximum", k == "columns" ? 64
+                                        : k == "size"  ? 512
+                                                       : 100}};
+            if (k == "fill")
+                props[k]["enum"] = {"surface", "solid"};
+            if (k == "source" && id == "voxelier_voxelize")
+                props[k]["description"] = "Simple .obj, .gltf or .glb filename under root";
+            if (k == "light")
+                props[k] = {{"type", "object"}};
+            if (k == "output" && (id == "voxelier_sheet" || id == "voxelier_render"))
+                props[k]["description"] = "New .png filename under root";
             if (k == "view")
                 props[k]["enum"] = {"iso", "front", "back", "left", "right", "top", "bottom", "three-quarter"};
             if (k == "scene")
@@ -183,6 +221,37 @@ Json list()
     }
     return result;
 }
+Json meshFile(const fs::path &in, const fs::path &out, int resolution, std::string fill)
+{
+    require(fill == "solid" || fill == "surface", "expected solid or surface");
+    auto m = voxelize(in, resolution, fill == "solid");
+    exportVox(m, out);
+    return {{"size", m.size}, {"voxels", m.cells.size()}};
+}
+Json clipFile(const Json &clip, const fs::path &out, bool sheet, std::string view = "", int size = 0, int columns = 0)
+{
+    auto frames = animate(clip);
+    Json info = {{"fps", clip.at("fps")}, {"frames", frames.size()}};
+    if (sheet)
+    {
+#ifdef VOXELIER_SURFACE
+        require(columns >= 1 && columns <= int(frames.size()) && size >= 16 && size <= 512,
+                "invalid sheet columns or size");
+        save(out, sprites(frames, view, size, columns));
+        info["columns"] = columns;
+        info["tile"] = size;
+#else
+        throw std::runtime_error("sheet requires engine build");
+#endif
+    }
+    else
+    {
+        std::ostringstream bytes;
+        write_pack(frames, bytes);
+        save(out, bytes.str());
+    }
+    return info;
+}
 Json call(const fs::path &root, const std::string &id, const Json &a, std::string &image)
 {
     require(tools.contains(id), "unknown tool");
@@ -211,8 +280,22 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
         info["output"] = a.at("output");
         return info;
     }
+    if (id == "voxelier_voxelize")
+        return meshFile(leaf(root, a.at("source"), "mesh"), leaf(root, a.at("output"), ".vox"),
+                        integer(a.at("resolution"), 2, 100), a.at("fill"));
+    if (id == "voxelier_animate")
+        return clipFile(a.at("clip"), leaf(root, a.at("output"), ".vox"), false);
+    if (id == "voxelier_sheet")
+        return clipFile(a.at("clip"), leaf(root, a.at("output"), ".png"), true, a.at("view"),
+                        integer(a.at("size"), 16, 512), integer(a.at("columns"), 1, 64));
     auto path = leaf(root, a.at("source"));
     auto scene = load(path);
+    if (id == "voxelier_process")
+    {
+        process(scene.model, a.at("program"));
+        exportVox(scene.model, leaf(root, a.at("output"), ".vox"));
+        return {{"output", a.at("output")}, {"voxels", scene.model.cells.size()}};
+    }
     if (id == "voxelier_inspect")
     {
         if (path.extension() == ".json")
@@ -222,9 +305,29 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
     if (id == "voxelier_analyze")
         return analyze(scene);
 #ifdef VOXELIER_SURFACE
+    if (id == "voxelier_render")
+    {
+        auto pathOut = leaf(root, a.at("output"), ".png");
+        auto &light = a.at("light");
+        require(light.is_object(), "expected light object");
+        std::map<std::string, float> params = {
+            {"fog", 0.f}, {"warmth", 0.f}, {"azimuth", 0.f}, {"sun", 1.35f}, {"sky", .56f}};
+        for (auto &[k, v] : light.items())
+        {
+            require(params.contains(k) && v.is_number(), "invalid light " + k);
+            auto value = v.get<float>();
+            float maximum = k == "azimuth" ? 360 : k == "sun" || k == "sky" ? 16 : 1;
+            require(value >= (k == "azimuth" ? -360 : 0) && value <= maximum, "invalid light range " + k);
+            params[k] = value;
+        }
+        auto bytes = preview(scene.model, a.at("view"), params);
+        save(pathOut, bytes);
+        image = base64(bytes);
+        return {{"output", a.at("output")}, {"size", 320}, {"light", params}};
+    }
     if (id == "voxelier_preview")
     {
-        image = base64(preview(scene.model, a.at("view")));
+        image = base64(preview(scene.model, a.at("view"), {}));
         return {{"view", a.at("view")}, {"size", 320}};
     }
 #endif
@@ -303,6 +406,24 @@ Json rpc(const fs::path &root, const std::string &line, bool &ready)
 int agent(int argc, char **argv)
 {
     std::string cmd = argv[1];
+    if (cmd == "voxelize" && argc == 6)
+    {
+        std::cout << meshFile(argv[2], argv[3], integer(parse(argv[4]), 2, 100), argv[5]).dump() << "\n";
+        return 0;
+    }
+    if (cmd == "animate" && argc == 4)
+    {
+        std::cout << clipFile(read(argv[2]), argv[3], false).dump() << "\n";
+        return 0;
+    }
+    if (cmd == "sheet" && argc == 7)
+    {
+        std::cout << clipFile(read(argv[2]), argv[3], true, argv[4], integer(parse(argv[5]), 16, 512),
+                              integer(parse(argv[6]), 1, 64))
+                         .dump()
+                  << "\n";
+        return 0;
+    }
     if (cmd == "scene" && argc == 4)
     {
         auto scene = assemble(read(argv[2]));

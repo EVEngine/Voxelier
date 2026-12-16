@@ -9,7 +9,7 @@ voxelier build examples/courtyard.nut courtyard.vox
 voxelier mcp --root examples/scenes
 ```
 
-最后一条命令供 MCP 客户端启动。进程等待标准输入，每行一条 JSON-RPC。下例适用于使用 mcpServers 的客户端，请替换两个绝对路径。核心版有七个工具，启用 EVEngine 的版本增加预览。
+最后一条命令供 MCP 客户端启动。进程等待标准输入，每行一条 JSON-RPC。下例适用于使用 mcpServers 的客户端，请替换两个绝对路径。核心版有 10 个工具，启用 EVEngine 的版本共有 13 个。更多用法见 @ref pro_zh "专业体素创作"。
 
 ```json
 {
@@ -22,7 +22,7 @@ voxelier mcp --root examples/scenes
 }
 ```
 
-选择专用的本地可信目录。文件名限英文字母、数字、下划线、短横线与单个扩展名 .json 或 .vox。拒绝路径、链接和覆盖。MCP 不执行传入的脚本。请勿在不可信进程可以同时改写的目录使用。单条请求与单个 JSON 文件各限 1 MiB。
+选择专用的本地可信目录。网格和 PNG 工具另支持相应扩展名。普通文件名限英文字母、数字、下划线、短横线与单个扩展名 .json 或 .vox。拒绝路径、链接和覆盖。MCP 不执行传入的脚本。请勿在不可信进程可以同时改写的目录使用。单条请求与单个 JSON 文件各限 1 MiB。
 
 ## 把旅店改成绿色屋顶
 

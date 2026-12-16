@@ -5,6 +5,21 @@ model from a text recipe, inspect it as JSON and export MagicaVoxel VOX 150.
 
 [中文快速入门](docs/usr/start.md) · [Quick start](docs/en/usr/start.md) · [功能边界](docs/dev/scope.md) · [Roadmap](docs/en/dev/scope.md)
 
+## Professional authoring
+
+[专业体素创作](docs/usr/pro.md) · [Mesh, sculpting, animation and lighting](docs/en/usr/pro.md)
+
+```sh
+voxelier build examples/highlands.nut hills.vox
+voxelier voxelize examples/gem.obj gem.vox 64 solid
+voxelier animate examples/walk.json walk.vox
+voxelier sheet examples/walk.json examples/ranger.png three-quarter 256 4
+```
+
+Open examples/player.html after generating the atlas. The engine build exposes
+13 MCP tools including lighting and transparent sprites. The portable core
+provides 10. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
+
 ## Agent workflow
 
 [Agent 创作指南](docs/usr/agent.md) · [Agent guide](docs/en/usr/agent.md)

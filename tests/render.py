@@ -46,6 +46,10 @@ with tempfile.TemporaryDirectory() as d:
     run(*base, '--renderer','pathtrace','--sun','0','--sky','0','--bloom','0',
         '--denoise','off','--output',root/'emission.png')
     assert png(root/'emission.png',65) != images[0]
+    for key, value in [('--fog','0.04'),('--azimuth','120'),('--warmth','0.75')]:
+        path = root / (key+'.png')
+        run(*base,key,value,'--output',path)
+        assert png(path,65) != images[0],key
     run(*base,'--output',root/'repeat.png',fail=True)
     for key,value in [('--views','front,bogus'),('--samples','0'),('--size','-1'),('--sky','nan')]:
         run(*base,key,value,'--output',root/'bad.png',fail=True)

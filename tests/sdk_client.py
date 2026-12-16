@@ -11,7 +11,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
-async def verify(client):
+async def verify(client, root):
     await client.initialize()
     names = {x.name for x in (await client.list_tools()).tools}
     print(sorted(names))
@@ -41,7 +41,18 @@ async def verify(client):
         assert data["scene"]["instances"]["inn"]["remap"]["5"] == expected
     await call("export", source="spring.json", output="spring.vox")
     assert (await call("analyze", source="spring.vox"))["floating"] == 0
+    (root/'gem.obj').write_bytes((samples.parent/'gem.obj').read_bytes())
+    clip = json.loads((samples.parent/'walk.json').read_text())
+    assert (await call("animate",clip=clip,output="walk.vox"))["frames"] == 8
+    mesh = await call("voxelize",source="gem.obj",output="gem.vox",resolution=32,fill="solid")
+    program = {"palette":[["ramp",2,6,0x148288,0xc6f7fb]],"edits":[["texture",2,6,9,62]]}
+    stats = await call("process",source="gem.vox",program=program,output="jade.vox")
+    assert stats["voxels"] == mesh["voxels"]
     if "voxelier_preview" in names:
+        await call("sheet",clip=clip,output="walk.png",view="iso",columns=4,size=96)
+        await call("render",source="jade.vox",output="jade.png",view="iso",light={"fog":0.006,"warmth":0.5})
+        assert all((root/name).read_bytes().startswith(b"\x89PNG") for name in ["jade.png","walk.png"])
+        print("Mesh, procedural texture, animation, lighting and transparent sheet passed")
         result = await client.call_tool("voxelier_preview", {"source": "spring.vox", "view": "three-quarter"})
         png = base64.b64decode(result.content[1].data)
         assert png.startswith(b"\x89PNG") and len(png) > 4096
@@ -53,7 +64,7 @@ async def main():
         server = StdioServerParameters(command=str(Path(sys.argv[1]).resolve()), args=["mcp", "--root", root])
         async with stdio_client(server) as (reader, writer):
             async with ClientSession(reader, writer) as client:
-                await verify(client)
+                await verify(client, Path(root))
 
 
 asyncio.run(main())

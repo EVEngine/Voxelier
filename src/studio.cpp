@@ -112,6 +112,9 @@ void Studio::command(const std::string &name, const Args &a)
         return;
     }
     need(model.size[0] != 0, "call size first");
+    if (name == "stroke" || name == "smooth" || name == "erode" || name == "texture" || name == "terrain" ||
+        name == "ramp" || name == "dielectric")
+        return art(name, a);
     if (name == "color")
     {
         count(2);

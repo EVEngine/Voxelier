@@ -1,0 +1,9 @@
+{
+  "source":"gem.vox",
+  "output":"jade.vox",
+  "program":{
+    "palette":[["ramp",2,12,670820,12843472],["metal",6,25]],
+    "edits":[["smooth",1],["texture",2,12,14,723]],
+    "colors":8
+  }
+}
