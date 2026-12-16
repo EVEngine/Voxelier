@@ -40,7 +40,10 @@ def check():
     proc.stdin.write("{\n")
     proc.stdin.flush()
     assert json.loads(proc.stdout.readline())["error"]["code"] == -32700
-    assert request("initialize", protocolVersion="2025-06-18")["protocolVersion"] == "2025-06-18"
+    hello = request("initialize", protocolVersion="2025-06-18")
+    assert hello["protocolVersion"] == "2025-06-18"
+    version = subprocess.check_output([exe, "--version"], text=True).strip()
+    assert version == "Voxelier " + hello["serverInfo"]["version"]
     send(dict(jsonrpc="2.0", method="notifications/initialized"))
     assert request("ping") == {}
     listing = request("tools/list")["tools"]

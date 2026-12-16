@@ -540,7 +540,7 @@ Json rpc(const fs::path &root, const std::string &line, bool &ready)
                 version = "2025-11-25";
             response["result"] = {{"protocolVersion", version},
                                   {"capabilities", {{"tools", Json::object()}}},
-                                  {"serverInfo", {{"name", "voxelier"}, {"version", "1.0.0"}}}};
+                                  {"serverInfo", {{"name", "voxelier"}, {"version", VOXELIER_VERSION}}}};
             ready = true;
         }
         else if (method == "ping")

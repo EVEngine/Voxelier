@@ -82,6 +82,11 @@ int main(int argc, char **argv)
     try
     {
         std::string_view cmd = argc > 1 ? argv[1] : "";
+        if (cmd == "--version")
+        {
+            std::cout << "Voxelier " << VOXELIER_VERSION << "\n";
+            return 0;
+        }
 #ifdef VOXELIER_SURFACE
         if (cmd == "render")
             return render(argc, argv);
