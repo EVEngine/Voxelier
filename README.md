@@ -5,6 +5,15 @@ model from a text recipe, inspect it as JSON and export MagicaVoxel VOX 150.
 
 [中文快速入门](docs/usr/start.md) · [Quick start](docs/en/usr/start.md) · [功能边界](docs/dev/scope.md) · [Roadmap](docs/en/dev/scope.md)
 
+## AI creation benchmark
+
+[真实生成图评测](docs/usr/benchmark.md) · [Reproduce the benchmark](docs/en/usr/benchmark.md)
+
+Run `voxelier author benchmark/v1/courier.png robot.vox character 48`.
+Use `python tools/benchmark.py --voxelier ./voxelier --output run1` for all
+12 offline cases. The four original generated sheets and prompts are pinned
+in [v1](benchmark/v1/manifest.json). Material and part labels are heuristic.
+
 ## Multi-view reconstruction
 
 [多视图重建](docs/usr/views.md) · [View registration and generation](docs/en/usr/views.md)
@@ -50,8 +59,8 @@ voxelier sheet examples/walk.json examples/ranger.png three-quarter 256 4
 ```
 
 Open examples/player.html after generating the atlas. The engine build exposes
-24 MCP tools including lighting and transparent sprites. The portable core
-provides 20. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
+26 MCP tools including lighting and transparent sprites. The portable core
+provides 22. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
 
 ## Agent workflow
 

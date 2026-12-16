@@ -1,0 +1,168 @@
+{
+  "version": "1.0",
+  "generator": "OpenAI built-in image_gen; model revision not exposed",
+  "layout": [
+    "front",
+    "right",
+    "back",
+    "left"
+  ],
+  "edges": [
+    32,
+    48,
+    64
+  ],
+  "criteria": {
+    "minMeanIoU": 0.85,
+    "minViewIoU": 0.75,
+    "minOppositeIoU": 0.8,
+    "minLargestFraction": 0.98
+  },
+  "cases": [
+    {
+      "id": "courier",
+      "category": "character",
+      "parts": [
+        "head",
+        "body",
+        "leftArm",
+        "rightArm",
+        "leftFoot",
+        "rightFoot"
+      ],
+      "prompt": "Square production-ready 2x2 orthographic turnaround sheet of the SAME original voxel game asset repeated in exactly FOUR views. A friendly stout little courier robot character. Teal rectangular head, midnight blue face panel with two glowing yellow square eyes, orange ear plates, two short legs with dark boots, two hanging arms, orange parcel backpack visible from back. Neutral standing pose, feet apart. Top left strict FRONT elevation, top right strict RIGHT elevation facing left, bottom left strict BACK elevation, bottom right strict LEFT elevation facing right. Zero perspective, no isometric, no top faces. All four centered in their own equal quadrants, identical scale and height, matching details and colors, same baseline relative to each quadrant, ample blank gutters, occupy 78 percent of each tile height. Crisp blocky pixel art, solid flat color clusters, stepped square silhouettes, limited palette. Uniform pure white background. NO shadows, labels, text, grid lines, borders, swatches, ground or extra objects.",
+      "sha256": "f9c544b7e89c8511c68eed80f818a1a62bf94df9a3535176aa972d92ff0fe4e0",
+      "frontProbes": [
+        [
+          0.5,
+          0.8,
+          "head"
+        ],
+        [
+          0.5,
+          0.4,
+          "body"
+        ],
+        [
+          0.3,
+          0.06,
+          "leftFoot"
+        ],
+        [
+          0.37,
+          0.72,
+          "head",
+          "emit"
+        ]
+      ]
+    },
+    {
+      "id": "lodge",
+      "category": "building",
+      "parts": [
+        "roof",
+        "walls",
+        "base",
+        "door",
+        "window"
+      ],
+      "prompt": "Square production-ready 2x2 orthographic turnaround sheet of the SAME original voxel game asset repeated in exactly FOUR views. A compact single alpine timber cottage with tall triangular red tiled gable roof, cream plaster walls, dark brown timber braces, centered teal door, two yellow windows, one brick chimney on the right roof slope. Just the house, no scenery. Top left strict FRONT elevation, top right strict RIGHT elevation facing left, bottom left strict BACK elevation, bottom right strict LEFT elevation facing right. Zero perspective, no isometric, no top faces. All four centered in their own equal quadrants, identical scale and height, matching details and colors, same baseline relative to each quadrant, ample blank gutters, occupy 78 percent of each tile height. Crisp blocky pixel art, solid flat color clusters, stepped square silhouettes, limited palette. Uniform pure white background. NO shadows, labels, text, grid lines, borders, swatches, ground or extra objects.",
+      "sha256": "e1b3ece3a2bfb3a6ea3660ca8e789fff1825250d2d9340fa798de7bd3b340938",
+      "frontProbes": [
+        [
+          0.5,
+          0.2,
+          "door"
+        ],
+        [
+          0.2,
+          0.6,
+          "roof"
+        ],
+        [
+          0.25,
+          0.32,
+          "window",
+          "emit"
+        ],
+        [
+          0.25,
+          0.06,
+          "base"
+        ]
+      ]
+    },
+    {
+      "id": "sprout",
+      "category": "plant",
+      "parts": [
+        "flowers",
+        "leaves",
+        "stem",
+        "pot"
+      ],
+      "prompt": "Square production-ready 2x2 orthographic turnaround sheet of the SAME original voxel game asset repeated in exactly FOUR views. An ornamental succulent plant in a short terracotta pot. A thick trunk branches into three chunky overlapping jade leaf clusters, each crowned with a single coral flower. Leaves are broad angular masses. A pale turquoise horizontal stripe around the clay pot. Top left strict FRONT elevation, top right strict RIGHT elevation facing left, bottom left strict BACK elevation, bottom right strict LEFT elevation facing right. Zero perspective, no isometric, no top faces. All four centered in their own equal quadrants, identical scale and height, matching details and colors, same baseline relative to each quadrant, ample blank gutters, occupy 78 percent of each tile height. Crisp blocky pixel art, solid flat color clusters, stepped square silhouettes, limited palette. Uniform pure white background. NO shadows, labels, text, grid lines, borders, swatches, ground or extra objects.",
+      "sha256": "b9352b6e8e115f8a279d6a398338c86b8ec2c04b927c770b77c29795729522e5",
+      "frontProbes": [
+        [
+          0.5,
+          0.15,
+          "pot"
+        ],
+        [
+          0.5,
+          0.43,
+          "stem"
+        ],
+        [
+          0.5,
+          0.94,
+          "flowers"
+        ],
+        [
+          0.5,
+          0.69,
+          "leaves",
+          "diffuse"
+        ]
+      ]
+    },
+    {
+      "id": "beacon",
+      "category": "prop",
+      "parts": [
+        "frame",
+        "light",
+        "cap",
+        "handle",
+        "base"
+      ],
+      "prompt": "Square production-ready 2x2 orthographic turnaround sheet of the SAME original voxel game asset repeated in exactly FOUR views. A single antique square camping lantern prop with a chunky brass frame and feet, luminous amber glass center, petrol blue metal tiered roof, thick square loop handle with a visible hole. Left and right profiles show a small brass knob. Top left strict FRONT elevation, top right strict RIGHT elevation facing left, bottom left strict BACK elevation, bottom right strict LEFT elevation facing right. Zero perspective, no isometric, no top faces. All four centered in their own equal quadrants, identical scale and height, matching details and colors, same baseline relative to each quadrant, ample blank gutters, occupy 78 percent of each tile height. Crisp blocky pixel art, solid flat color clusters, stepped square silhouettes, limited palette. Uniform pure white background. NO shadows, labels, text, grid lines, borders, swatches, ground or extra objects.",
+      "sha256": "998f19beb27ace903cb57314a4923572223ade8953e2a521b98ecaa7b9956633",
+      "frontProbes": [
+        [
+          0.5,
+          0.97,
+          "handle"
+        ],
+        [
+          0.5,
+          0.44,
+          "light",
+          "emit"
+        ],
+        [
+          0.25,
+          0.12,
+          "base"
+        ],
+        [
+          0.5,
+          0.71,
+          "cap",
+          "metal"
+        ]
+      ]
+    }
+  ]
+}

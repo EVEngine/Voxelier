@@ -142,6 +142,13 @@ const std::map<std::string, Tool> tools = {
      {"Render an inline clip to a new transparent PNG atlas, row major, stable camera. See catalog.",
       {"clip", "view", "size", "columns", "output"}}},
 #endif
+    {"voxelier_author",
+     {"Build VOX from 2x2 front/right/back/left sheet with flat background. Returns alignment, view IoU, inferred "
+      "materials and named part counts. Category guides heuristics.",
+      {"source", "category", "edge", "output"}}},
+    {"voxelier_part",
+     {"Extract one heuristic label returned by author on the original canvas. Use all to list and copy all parts.",
+      {"source", "category", "label", "output"}}},
     {"voxelier_project",
      {"Export a full-canvas orthographic color or depth PNG for reconstruction. Returns the image.",
       {"source", "output", "axis", "channel"}}},
@@ -230,6 +237,12 @@ Json list()
                             {"maximum", k == "steps"   ? 6
                                         : k == "depth" ? 256
                                                        : 255}};
+            if (k == "category")
+                props[k]["enum"] = {"character", "building", "plant", "prop"};
+            if (k == "edge")
+                props[k] = {{"type", "integer"}, {"minimum", 16}, {"maximum", 96}};
+            if (k == "source" && id == "voxelier_author")
+                props[k]["description"] = "Local PNG or JPEG turnaround sheet";
             if (k == "axis")
                 props[k]["enum"] = {"front", "back", "left", "right", "top", "bottom"};
             if (k == "channel")
@@ -336,6 +349,21 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
         require(a.contains(k), "missing " + k);
     if (id == "voxelier_catalog")
         return catalog();
+    if (id == "voxelier_author" || id == "voxelier_part")
+    {
+        Model m;
+        Json stats;
+        if (id == "voxelier_author")
+            stats = author(resolve(a.at("source"), "image"), a.at("category"), integer(a.at("edge"), 16, 96), m);
+        else
+        {
+            m = load(resolve(a.at("source"))).model;
+            stats = extractPart(m, a.at("category"), a.at("label"));
+        }
+        exportVox(m, resolve(a.at("output"), ".vox"));
+        stats["output"] = a.at("output");
+        return stats;
+    }
     if (id == "voxelier_create" || id == "voxelier_patch")
     {
         auto out = resolve(a.at("output"), ".json");
@@ -556,6 +584,18 @@ Json rpc(const fs::path &root, const std::string &line, bool &ready)
 int agent(int argc, char **argv)
 {
     std::string cmd = argv[1];
+    if (cmd == "author" || cmd == "part")
+    {
+        require(argc == 6, "expected author sheet.png out.vox category edge or part source out.vox category label");
+        Json a = {{"source", argv[2]}, {"output", argv[3]}, {"category", argv[4]}};
+        if (cmd == "author")
+            a["edge"] = parse(argv[5]);
+        else
+            a["label"] = argv[5];
+        std::string image;
+        std::cout << call(".", "voxelier_" + cmd, a, image, true).dump() << "\n";
+        return 0;
+    }
     if (cmd == "cutout" || cmd == "project" || cmd == "compare" || cmd == "reconstruct" || cmd == "correct")
     {
         int expected = cmd == "project" ? 6 : (cmd == "cutout" || cmd == "correct" ? 5 : 4);

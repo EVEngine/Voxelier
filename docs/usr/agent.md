@@ -9,7 +9,7 @@ voxelier build examples/courtyard.nut courtyard.vox
 voxelier mcp --root examples/scenes
 ```
 
-最后一条命令供 MCP 客户端启动。进程等待标准输入，每行一条 JSON-RPC。下例适用于使用 mcpServers 的客户端，请替换两个绝对路径。核心版有 20 个工具，启用 EVEngine 的版本共有 24 个。更多用法见 @ref pro_zh "专业体素创作"。
+最后一条命令供 MCP 客户端启动。进程等待标准输入，每行一条 JSON-RPC。下例适用于使用 mcpServers 的客户端，请替换两个绝对路径。核心版有 22 个工具，启用 EVEngine 的版本共有 26 个。更多用法见 @ref pro_zh "专业体素创作"。
 
 ```json
 {

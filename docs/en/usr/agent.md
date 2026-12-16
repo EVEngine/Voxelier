@@ -9,7 +9,7 @@ voxelier build examples/courtyard.nut courtyard.vox
 voxelier mcp --root examples/scenes
 ```
 
-The last command waits for newline-delimited JSON-RPC on standard input. Adapt both absolute paths in this example for clients using mcpServers. The core build exposes twenty tools. EVEngine builds add preview, lighting, sheets and refinement for twenty-four total. See @ref pro_en for mesh and PNG exceptions.
+The last command waits for newline-delimited JSON-RPC on standard input. Adapt both absolute paths in this example for clients using mcpServers. The core build exposes 22 tools. EVEngine builds add preview, lighting, sheets and refinement for 26 total. See @ref pro_en for mesh and PNG exceptions.
 
 ```json
 {

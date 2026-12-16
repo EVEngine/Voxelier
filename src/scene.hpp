@@ -23,6 +23,8 @@ Json restyle(Model &, const std::string &, const Model *);
 Json autoRig(const Model &);
 Json quality(Assembly &);
 Json artCatalog();
+Json author(const std::filesystem::path &, const std::string &, int, Model &);
+Json extractPart(Model &, const std::string &, const std::string &);
 std::string cutout(const std::filesystem::path &, int);
 std::string projection(const Model &, const std::string &, bool);
 Json multiView(const std::filesystem::path &, const Json &, Model &, const std::string &);

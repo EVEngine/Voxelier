@@ -50,6 +50,7 @@ def main():
     source.add_argument("--endpoint", help="Explicit image generation endpoint. Sends the text prompt only.")
     p.add_argument("--prompt")
     p.add_argument("--model")
+    p.add_argument("--category", choices=("character", "building", "plant", "prop"))
     p.add_argument("--edge", type=int, default=64)
     p.add_argument("--tolerance", type=int, default=32)
     p.add_argument("--voxelier", default="voxelier")
@@ -58,6 +59,8 @@ def main():
     args = p.parse_args()
     if not 2 <= args.edge <= 256 or not 0 <= args.tolerance <= 255:
         p.error("edge must be 2..256 and tolerance 0..255")
+    if args.category and not 16 <= args.edge <= 96:
+        p.error("category mode requires edge 16..96")
     if args.endpoint and not (args.model and args.prompt):
         p.error("generation requires --model and --prompt")
     dest = args.destination.resolve()
@@ -83,10 +86,12 @@ def main():
     recipe = dest/"views.json"
     recipe.write_text(json.dumps(plan,indent=2),encoding="utf8")
     if not args.prepare_only:
-        result = subprocess.check_output([args.voxelier,"reconstruct",recipe,dest/"result.vox"],timeout=180)
+        command = (["author", dest/"sheet.png", dest/"result.vox", args.category, str(args.edge)]
+                   if args.category else ["reconstruct", recipe, dest/"result.vox"])
+        result = subprocess.check_output([args.voxelier, *command], timeout=180)
         report = json.loads(result)
         (dest/"report.json").write_text(json.dumps(report,indent=2),encoding="utf8")
-        print(json.dumps(report["after"]))
+        print(json.dumps(report if args.category else report["after"]))
 
 
 if __name__ == "__main__":

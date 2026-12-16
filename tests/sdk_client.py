@@ -23,6 +23,10 @@ async def verify(client, root):
         return result.structuredContent
 
     samples = Path(__file__).resolve().parents[1] / "examples" / "scenes"
+    (root/"plant.png").write_bytes((samples.parents[1]/"benchmark/v1/sprout.png").read_bytes())
+    created = await call("author", source="plant.png", output="plant.vox", category="plant", edge=48)
+    leaves = await call("part", source="plant.vox", output="leaves.vox", category="plant", label="leaves")
+    assert leaves["voxels"] == created["parts"]["leaves"] > 0
     for name in ("village.json", "garden.json"):
         await call("create", scene=json.loads((samples / name).read_text()), output=name)
     for qa in ET.parse(Path(__file__).with_name("evaluation.xml")).getroot():
