@@ -47,7 +47,27 @@ def check():
     send(dict(jsonrpc="2.0", method="notifications/initialized"))
     assert request("ping") == {}
     listing = request("tools/list")["tools"]
-    assert len(listing) == 23 + 4 * render
+    assert len(listing) == 28 + 4 * render
+    assert {"tools", "resources", "prompts"} <= hello["capabilities"].keys()
+    assert request("resources/templates/list") == {"resourceTemplates":[]}
+    for item in request("resources/list")["resources"]:
+        value = json.loads(request("resources/read", uri=item["uri"])["contents"][0]["text"])
+        assert value == tool("catalog" if item["uri"].endswith("catalog") else "doctor")
+    assert request("prompts/list")["prompts"][0]["name"] == "review_voxel"
+    text = request("prompts/get", name="review_voxel", arguments={"source":"asset.vox"})["messages"][0]["content"]["text"]
+    assert "asset.vox" in text and ("voxelier_preview" in text) == render
+    for method, args, code in (("resources/read", {"uri":"file:///secret"}, -32002),
+                              ("prompts/get", {"name":"review_voxel","arguments":{"source":"../a.vox"}}, -32602)):
+        send(dict(jsonrpc="2.0", id=3, method=method, params=args))
+        assert json.loads(proc.stdout.readline())["error"]["code"] == code
+    assert json.loads(run("tools")) == listing
+    assert json.loads(run("tools","pack")) == next(t for t in listing if t["name"]=="voxelier_pack")
+    assert tool("doctor") == json.loads(run("doctor"))
+    assert tool("doctor")["renderer"] == render and tool("doctor")["toolCount"] == len(listing)
+    assert tool("files")["files"] == []
+    invalid = request("tools/call", name="voxelier_extract", arguments={"source":"models.vox"})
+    assert invalid["isError"] and "index" in invalid["structuredContent"]["required"]
+    assert "hint" in invalid["structuredContent"]
     scene = tool("catalog")["example"]
     scene["layers"].append(dict(name="off", visible=False))
     scene["instances"]["clone"] = dict(part="block", at=[24, 20, 0], layer="props")
@@ -84,6 +104,18 @@ def check():
         assert not (root / "bad.json").exists()
     tool("export", source="a.json", output="a.vox")
     run("scene", "a.json", "again.vox")
+    assert tool("pack",sources=["a.vox","again.vox"],output="pair.vox")["models"] == 2
+    assert [m["index"] for m in tool("models",source="pair.vox")["models"]] == [0,1]
+    tool("extract",source="pair.vox",index=1,output="picked.vox")
+    assert (root/"picked.vox").read_bytes() == (root/"a.vox").read_bytes()
+    (root/"ignore.exe").write_bytes(b"")
+    files = tool("files")
+    assert "picked.vox" in files["files"] and "ignore.exe" not in files["files"]
+    assert not files["truncated"]
+    for inputs in (["a.vox"], ["../a.vox","again.vox"], ["a.vox","a.json"]):
+        tool("pack", sources=inputs,output="blocked.vox",fail=True)
+    tool("extract",source="pair.vox",index=2,output="blocked.vox",fail=True)
+    assert not (root/"blocked.vox").exists()
     assert (root / "a.vox").read_bytes() == (root / "again.vox").read_bytes()
     issue = dict(parts=dict(dot=dict(generator="custom", edits=[["box", 0, 0, 0, 0, 0, 0, 2]])),
                  instances=dict(dot=dict(part="dot", layer="props", at=[5, 16, 10])))

@@ -54,6 +54,7 @@ void report(const Model &model)
 void usage()
 {
     std::cerr
+        << "voxelier doctor | tools [name] | --version | --help\n"
         << "voxelier iterate sheet.png out.vox category edge steps\n"
         << "voxelier author sheet.png out.vox category edge | part source out.vox category label\n"
            "         project source out.png view color|depth | cutout image out.png tolerance\n"
@@ -92,11 +93,11 @@ int main(int argc, char **argv)
         if (cmd == "render")
             return render(argc, argv);
 #endif
-        if (cmd == "project" || cmd == "cutout" || cmd == "reconstruct" || cmd == "compare" || cmd == "correct" ||
-            cmd == "iterate" || cmd == "author" || cmd == "part" || cmd == "call" || cmd == "mcp" || cmd == "scene" ||
-            cmd == "analyze" || cmd == "reference" || cmd == "score" || cmd == "style" || cmd == "autorig" ||
-            cmd == "refine" || cmd == "game" || cmd == "voxelize" || cmd == "animate" || cmd == "sheet" ||
-            cmd == "sprite")
+        if (cmd == "doctor" || cmd == "tools" || cmd == "project" || cmd == "cutout" || cmd == "reconstruct" ||
+            cmd == "compare" || cmd == "correct" || cmd == "iterate" || cmd == "author" || cmd == "part" ||
+            cmd == "call" || cmd == "mcp" || cmd == "scene" || cmd == "analyze" || cmd == "reference" ||
+            cmd == "score" || cmd == "style" || cmd == "autorig" || cmd == "refine" || cmd == "game" ||
+            cmd == "voxelize" || cmd == "animate" || cmd == "sheet" || cmd == "sprite")
             return agent(argc, argv);
         Model m;
         if (cmd == "build" && argc == 4)
@@ -172,7 +173,7 @@ int main(int argc, char **argv)
         else
         {
             usage();
-            return cmd == "--help" ? 0 : 2;
+            return (cmd == "--help" || cmd == "-h" || cmd == "help") ? 0 : 2;
         }
         output(argv[argc - 1], [&](auto &out) { write_vox(m, out); });
         report(m);

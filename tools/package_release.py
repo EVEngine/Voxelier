@@ -1,5 +1,6 @@
 """Build and consume one release ZIP from a native Release build."""
 from pathlib import Path
+import json
 import platform
 import re
 import shutil
@@ -42,6 +43,13 @@ with tempfile.TemporaryDirectory() as tmp:
     version = subprocess.check_output([cli, "--version"], cwd=test, text=True).strip()
     if version != "Voxelier " + tag[1:]:
         raise SystemExit("unexpected package version " + version)
+    status = json.loads(subprocess.check_output([cli, "doctor"], cwd=test, timeout=15))
+    tools = json.loads(subprocess.check_output([cli, "tools"], cwd=test, timeout=15))
+    config = json.loads(subprocess.check_output([sys.executable, "tools/mcp_server.py", "config",
+                        "--voxelier", cli, "--root", test], cwd=test, timeout=15))["mcpServers"]["voxelier"]
+    if (status["renderer"] != (flavor == "engine") or status["toolCount"] != len(tools)
+            or Path(config["command"]) != cli.resolve() or config["args"] != ["mcp","--root",str(test.resolve())]):
+        raise SystemExit("unexpected packaged MCP configuration")
     subprocess.run([sys.executable, "tools/benchmark.py", "--voxelier", cli, "--check"],
                    cwd=test, check=True, timeout=240)
     if flavor == "engine":

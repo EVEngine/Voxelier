@@ -1,5 +1,37 @@
 # Agent 原生创作 {#agent_zh}
 
+## 接入前检查
+
+先创建专用目录 workspace。用实际可执行文件路径替换 ./voxelier，Windows 可用 `./voxelier.exe`。config 只打印配置，不改写客户端设置。复制 mcpServers 中的条目到客户端，移动目录后重新生成。原生服务不需要 Python。
+
+```sh
+./voxelier doctor
+./voxelier tools
+./voxelier tools iterate
+python tools/mcp_server.py config --voxelier ./voxelier --root workspace
+```
+
+先调用 voxelier_doctor 查看可用能力。vulkanCompiled 只代表编译选项。voxelier_files 按文件名排序返回前 256 个符合规则的素材文件，排除链接和子目录。文件后缀不能保证内容有效。使用 voxelier_models 查看 VOX 中的局部模型，用 voxelier_extract 按从零开始的 index 提取。voxelier_pack 按 sources 顺序打包 2 至 256 个调色板及材质相同的模型。每次写入必须选用新文件名。原生工具错误包含 error、hint 和 required。
+
+支持资源的客户端可读 `voxelier://guide/catalog` 和 `voxelier://guide/workflows`。提示词 review_voxel 接受 source 文件名，生成只读审查请求，交由客户端执行。
+
+## 统一视觉服务
+
+使用 Python 3.12 虚拟环境和引擎版。将 benchmark/v1/courier.png 复制到 workspace，执行下列命令。使用生成的配置替换原生配置，再以示例参数调用 voxelier_vision。
+
+```sh
+python -m pip install -r tools/requirements-mcp.txt
+python tools/fetch_clip.py clip32
+python tools/mcp_server.py check --voxelier ./voxelier --root workspace --model clip32
+python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model clip32
+```
+
+```json
+{"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
+```
+
+统一服务共 33 个工具。可选 tone 为 warm 或 cool。视觉工具返回 PNG、决策、评分和 reviewHoldout，只将最终 VOX 写入工作目录。若留出视角降分，先用 voxelier_preview 从其他角度复核。导出 GLB 时调用 voxelier_game，参数为 source、output、lod 0 与 rig 空数组。需要所有候选文件时见 @ref vision_zh 。权重缺失时 check 返回非零，服务仍可提供原生工具。配置文件包含本机路径，不要跨机器直接复用。
+
 ## 运行和接入
 
 ```sh
@@ -9,7 +41,7 @@ voxelier build examples/courtyard.nut courtyard.vox
 voxelier mcp --root examples/scenes
 ```
 
-最后一条命令供 MCP 客户端启动。进程等待标准输入，每行一条 JSON-RPC。下例适用于使用 mcpServers 的客户端，请替换两个绝对路径。核心版有 23 个工具，启用 EVEngine 的版本共有 27 个。更多用法见 @ref pro_zh "专业体素创作"。
+最后一条命令供 MCP 客户端启动。进程等待标准输入，每行一条 JSON-RPC。下例适用于使用 mcpServers 的客户端，请替换两个绝对路径。核心版有 28 个工具，启用 EVEngine 的版本共有 32 个。更多用法见 @ref pro_zh "专业体素创作"。
 
 ```json
 {

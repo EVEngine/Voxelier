@@ -70,12 +70,18 @@ voxelier sheet examples/walk.json examples/ranger.png three-quarter 256 4
 ```
 
 Open examples/player.html after generating the atlas. The engine build exposes
-27 MCP tools including lighting and transparent sprites. The portable core
-provides 23. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
+32 MCP tools including lighting and transparent sprites. The portable core
+provides 28. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
 
 ## Agent workflow
 
 [Agent 创作指南](docs/usr/agent.md) · [Agent guide](docs/en/usr/agent.md)
+
+Run `voxelier doctor` for build capabilities, `voxelier tools` for JSON schemas
+or `voxelier tools iterate` for one tool. Generate a client configuration with
+`python tools/mcp_server.py config --voxelier ./voxelier --root workspace`
+using an existing workspace. The optional unified server adds local CLIP
+as tool 33. See the Agent guide for setup and recovery.
 
 Start `voxelier mcp --root <existing-project-directory>` as a stdio
 subprocess. Ask the client to call `voxelier_catalog` first, create a JSON

@@ -1,0 +1,204 @@
+"""Print a client config, check installation, or serve native tools plus local CLIP."""
+import argparse
+import asyncio
+import base64
+import json
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+
+VISION = "voxelier_vision"
+GUIDE = """Start with voxelier_doctor and voxelier_files. All filenames are relative to the configured
+workspace, with no directories. Always choose a fresh output name.
+For a front/right/back/left sheet use voxelier_iterate, or voxelier_vision with an English goal.
+Use voxelier_analyze and, when available, voxelier_preview on the output. Compare holdout scores before accepting
+art edits. Export via voxelier_game with lod 0 and rig [] for a static GLB.
+For a PACK call voxelier_models then voxelier_extract before editing."""
+SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["source", "output", "category", "goal"],
+    "properties": {
+        "source": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}[.](png|jpg|jpeg)$"},
+        "output": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}[.]vox$"},
+        "category": {"enum": ["character", "building", "plant", "prop"], "type": "string"},
+        "goal": {"type": "string", "minLength": 1, "maxLength": 512},
+        "edge": {"type": "integer", "minimum": 16, "maximum": 96, "default": 48},
+        "rounds": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2},
+        "tone": {"type": "string", "enum": ["warm", "cool"]}
+    }
+}
+
+
+def leaf(root, name, key):
+    if not re.fullmatch(SCHEMA["properties"][key]["pattern"], name):
+        raise ValueError("Use a simple workspace filename with the correct extension")
+    if re.fullmatch(r"CON|AUX|PRN|NUL|COM[0-9]|LPT[0-9]", name.split(".")[0], re.I):
+        raise ValueError("Reserved device name")
+    path = root/name
+    if key == "source":
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 32*1024*1024:
+            raise ValueError("Use a regular unlinked image up to 32 MiB")
+    elif path.is_symlink() or path.exists():
+        raise ValueError("Choose a new output filename")
+    return path
+
+
+def direct(args, clip, inputs):
+    import vision
+    from jsonschema import validate
+    validate(inputs, SCHEMA)
+    if not inputs["goal"].strip():
+        raise ValueError("Provide an English visual goal")
+    image = leaf(args.root, inputs["source"], "source")
+    output = leaf(args.root, inputs["output"], "output")
+    def run(*cmd):
+        proc = subprocess.run([args.voxelier, *cmd], capture_output=True, timeout=180)
+        if proc.returncode:
+            raise ValueError(proc.stderr.decode(errors="replace")[:240])
+        return json.loads(proc.stdout)
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        sheet = folder/("sheet"+image.suffix)
+        sheet.write_bytes(image.read_bytes())
+        initial = folder/"initial.vox"
+        report = run("iterate", sheet, initial, inputs["category"], str(int(inputs.get("edge",48))), "6")
+        report["category"] = inputs["category"]
+        selected, result = vision.direct(clip, run, sheet, initial, report, folder/"vision",
+                                         inputs["goal"], int(inputs.get("rounds",2)), inputs.get("tone"))
+        png = (folder/"vision"/(selected.stem+"-three-quarter.png")).read_bytes()
+        data = selected.read_bytes()
+        result["output"] = output.name
+        result["edits"] = [t["edit"] for t in result["trials"] if t["accepted"]]
+        result["reviewHoldout"] = result["after"]["holdout"] < result["before"]["holdout"]
+        result["analysis"] = run("analyze", selected)
+        result["analysis"].pop("details", None)
+        result["next"] = ["voxelier_preview", "voxelier_game"]
+        # Trial names are temporary and never accessible as workspace paths.
+        result.pop("selected")
+        for trial in result["trials"]:
+            trial.pop("file")
+    with output.open("xb") as f:
+        try:
+            f.write(data)
+            f.flush()
+        except OSError:
+            f.close()
+            output.unlink()
+            raise
+    return result, base64.b64encode(png).decode("ascii")
+
+
+async def serve(args, clip, status):
+    from mcp import ClientSession, StdioServerParameters, types
+    from mcp.client.stdio import stdio_client
+    from mcp.server.lowlevel import Server
+    from mcp.server.stdio import stdio_server
+    from mcp.server.lowlevel.helper_types import ReadResourceContents
+    native = StdioServerParameters(command=str(args.voxelier), args=["mcp", "--root", str(args.root)])
+    async with stdio_client(native) as streams, ClientSession(*streams) as client:
+        hello = await client.initialize()
+        tools = list((await client.list_tools()).tools)
+        if clip is not None:
+            tools.append(types.Tool(name=VISION, inputSchema=SCHEMA,
+                description="Direct a four-view sheet with local CLIP. Returns new VOX, preview, scores and decisions.",
+                annotations=types.ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                                                  idempotentHint=False, openWorldHint=False)))
+        server = Server("voxelier", version=hello.serverInfo.version, instructions=GUIDE)
+        lock = asyncio.Lock()
+
+        @server.list_resources()
+        async def resources():
+            return (await client.list_resources()).resources
+
+        @server.read_resource()
+        async def read_resource(uri):
+            if str(uri) == "voxelier://guide/workflows":
+                return [ReadResourceContents(json.dumps(status), "application/json")]
+            return [ReadResourceContents(r.text, r.mimeType) for r in (await client.read_resource(uri)).contents]
+
+        @server.list_prompts()
+        async def prompts():
+            return (await client.list_prompts()).prompts
+
+        @server.get_prompt()
+        async def prompt(name, arguments):
+            return await client.get_prompt(name, arguments)
+
+        @server.list_tools()
+        async def listing():
+            return tools
+
+        @server.call_tool(validate_input=False)
+        async def invoke(name, arguments):
+            if name == "voxelier_doctor" and not arguments:
+                return status
+            if name != VISION:
+                return await client.call_tool(name, arguments)
+            if clip is None:
+                raise ValueError(status["visionDiagnostic"])
+            async with lock:
+                try:
+                    report, png = await asyncio.to_thread(direct, args, clip, arguments)
+                except Exception as exc:
+                    error = {"error": str(exc)[:400], "tool": name,
+                             "hint": "Check voxelier_files, sheet layout, goal and new output filename."}
+                    return types.CallToolResult(isError=True, structuredContent=error,
+                        content=[types.TextContent(type="text", text=json.dumps(error))])
+                return types.CallToolResult(structuredContent=report, content=[
+                    types.TextContent(type="text", text=json.dumps(report)),
+                    types.ImageContent(type="image", mimeType="image/png", data=png)])
+
+        async with stdio_server() as (reader, writer):
+            await server.run(reader, writer, server.create_initialization_options())
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("mode", choices=["config", "check", "serve"])
+    p.add_argument("--root", type=Path, required=True)
+    p.add_argument("--voxelier", type=Path, required=True)
+    p.add_argument("--model", type=Path)
+    args = p.parse_args()
+    args.root = args.root.resolve()
+    args.voxelier = args.voxelier.resolve()
+    if not args.root.is_dir() or not args.voxelier.is_file():
+        p.error("Use an existing workspace directory and executable file")
+    if args.model:
+        args.model = args.model.resolve()
+    if args.mode == "config":
+        command = [str(args.voxelier), "mcp", "--root", str(args.root)]
+        if args.model:
+            command = [sys.executable, str(Path(__file__).resolve()), "serve", "--root", str(args.root),
+                       "--voxelier", str(args.voxelier), "--model", str(args.model)]
+        print(json.dumps({"mcpServers":{"voxelier":{"command": command[0], "args": command[1:]}}}, indent=2))
+        return
+    status = json.loads(subprocess.check_output([args.voxelier, "doctor"], timeout=15))
+    clip = None
+    sdk = False
+    if args.model:
+        try:
+            if not status["renderer"]:
+                raise ValueError("Use the engine build for vision")
+            import mcp
+            sdk = True
+            import vision
+            clip = vision.Clip(args.model)
+            status.update(vision=True, toolCount=status["toolCount"]+1, modelRevision=vision.REV)
+        except (ImportError, OSError, ValueError, RuntimeError) as exc:
+            status["visionDiagnostic"] = str(exc)[:300]+" | Install requirements-mcp.txt and run fetch_clip.py"
+    if args.mode == "check":
+        print(json.dumps(status, indent=2))
+        return int(args.model is not None and clip is None)
+    if not sdk:
+        if args.model:
+            print(status['visionDiagnostic'], file=sys.stderr)
+        return subprocess.call([args.voxelier,"mcp","--root",args.root])
+    asyncio.run(serve(args, clip, status))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

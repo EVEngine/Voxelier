@@ -1,5 +1,37 @@
 # Agent authoring {#agent_en}
 
+## Discover tools and generate a configuration
+
+Create a dedicated workspace directory first. Replace ./voxelier with the actual executable path. The config command prints an mcpServers entry without changing client settings. Regenerate it after moving files. Native stdio needs no Python.
+
+```sh
+./voxelier doctor
+./voxelier tools
+./voxelier tools iterate
+python tools/mcp_server.py config --voxelier ./voxelier --root workspace
+```
+
+Use voxelier_doctor for build features. vulkanCompiled does not probe a GPU. voxelier_files lists the first 256 supported filenames in sorted order, excluding links and subdirectories. Use voxelier_models to inspect local models, voxelier_extract with a zero-based index, and voxelier_pack with sources in order. PACK requires 2 to 256 matching palettes and materials. Always use fresh outputs. Native tool errors return error, hint and required.
+
+Read `voxelier://guide/catalog` and `voxelier://guide/workflows` from a resource-aware client. The review_voxel prompt takes a source filename and asks the client to perform a read-only review.
+
+## Unified vision server
+
+Use a Python 3.12 virtual environment and the engine build. Copy benchmark/v1/courier.png into workspace. Replace the native server config with the one printed below, then call voxelier_vision with the example arguments.
+
+```sh
+python -m pip install -r tools/requirements-mcp.txt
+python tools/fetch_clip.py clip32
+python tools/mcp_server.py check --voxelier ./voxelier --root workspace --model clip32
+python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model clip32
+```
+
+```json
+{"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
+```
+
+This configuration exposes 33 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
+
 ## Connect a client
 
 ```sh
@@ -9,7 +41,7 @@ voxelier build examples/courtyard.nut courtyard.vox
 voxelier mcp --root examples/scenes
 ```
 
-The last command waits for newline-delimited JSON-RPC on standard input. Adapt both absolute paths in this example for clients using mcpServers. The core build exposes 23 tools. EVEngine builds add preview, lighting, sheets and refinement for 27 total. See @ref pro_en for mesh and PNG exceptions.
+The last command waits for newline-delimited JSON-RPC on standard input. Adapt both absolute paths in this example for clients using mcpServers. The core build exposes 28 tools. EVEngine builds add preview, lighting, sheets and refinement for 32 total. See @ref pro_en for mesh and PNG exceptions.
 
 ```json
 {

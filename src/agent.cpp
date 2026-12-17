@@ -1,4 +1,5 @@
 #include "scene.hpp"
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
@@ -114,6 +115,13 @@ struct Tool
     std::vector<std::string> keys;
 };
 const std::map<std::string, Tool> tools = {
+    {"voxelier_doctor", {"Check build features, limits and suggested tool sequences.", {}}},
+    {"voxelier_files", {"List up to 256 supported filenames in the workspace without reading contents.", {}}},
+    {"voxelier_models", {"List local models in a VOX or PACK, including zero-based indices and sizes.", {"source"}}},
+    {"voxelier_extract",
+     {"Extract a local model by zero-based index. Drops scene transforms.", {"source", "index", "output"}}},
+    {"voxelier_pack",
+     {"Pack 2..256 single-model VOX files in order with identical palettes and materials.", {"sources", "output"}}},
     {"voxelier_catalog",
      {"Start here. Get a complete example, generator ranges, palette and local edit commands.", {}}},
     {"voxelier_create", {"Validate and create a new editable .json scene. See voxelier_catalog.", {"scene", "output"}}},
@@ -233,6 +241,11 @@ Json list()
                 props[k] = {{"type", "integer"}, {"minimum", 0}, {"maximum", 4}};
             if (k == "rig")
                 props[k] = {{"type", "array"}, {"items", {{"type", "object"}}}, {"maxItems", 128}};
+            if (k == "output")
+                props[k]["description"] =
+                    (id == "voxelier_create" || id == "voxelier_patch" || id == "voxelier_autorig")
+                        ? "New .json filename under root"
+                        : "New .vox filename under root";
             if (k == "output" && id == "voxelier_game")
                 props[k]["description"] = "New .glb filename under root";
             if (k == "steps" || k == "depth" || k == "colors")
@@ -283,6 +296,16 @@ Json list()
                     "palette":{"type":"array"}
                   }
                 })");
+            if (k == "index")
+                props[k] = {{"type", "integer"}, {"minimum", 0}, {"maximum", 255}};
+            if (k == "sources")
+                props[k] = {{"type", "array"},
+                            {"minItems", 2},
+                            {"maxItems", 256},
+                            {"items", {{"type", "string"}, {"pattern", "^[A-Za-z0-9_-]{1,96}[.]vox$"}}}};
+            if ((id == "voxelier_extract" || id == "voxelier_models" || id == "voxelier_pack") &&
+                (k == "source" || k == "output"))
+                props[k]["description"] = k == "source" ? "Workspace VOX filename" : "New workspace VOX filename";
             if (k == "max_size")
             {
                 props[k]["minimum"] = 1;
@@ -348,9 +371,95 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
     };
     require(tools.contains(id), "unknown tool");
     auto &keys = tools.at(id).keys;
-    require(a.is_object() && a.size() == keys.size(), "wrong arguments, see tools/list");
+    require(a.is_object(), "expected arguments object");
+    for (auto &[key, v] : a.items())
+        require(std::find(keys.begin(), keys.end(), key) != keys.end(), "unexpected argument " + key);
     for (auto &k : keys)
         require(a.contains(k), "missing " + k);
+    if (id == "voxelier_doctor")
+    {
+        Json result = {{"version", VOXELIER_VERSION},
+                       {"toolCount", tools.size()},
+                       {"maxRequestBytes", maxJson},
+                       {"newOutputsOnly", true},
+                       {"renderer", tools.contains("voxelier_render")},
+                       {"vision", false},
+                       {"start", {"voxelier_files", "voxelier_catalog", "voxelier_inspect"}},
+                       {"sheetWorkflow", {"voxelier_iterate", "voxelier_analyze", "voxelier_game"}}};
+#ifdef VOXELIER_VULKAN
+        result["vulkanCompiled"] = true;
+#else
+        result["vulkanCompiled"] = false;
+#endif
+        return result;
+    }
+    if (id == "voxelier_files")
+    {
+        std::set<std::string> files;
+        size_t count = 0;
+        for (auto &entry : fs::directory_iterator(root))
+        {
+            auto name = entry.path().filename().u8string();
+            std::string s(name.begin(), name.end());
+            auto pos = s.find('.');
+            if (pos == s.npos)
+                continue;
+            auto ext = s.substr(pos);
+            static const std::set<std::string> allowed = {".vox",  ".json", ".png",  ".jpg",
+                                                          ".jpeg", ".glb",  ".gltf", ".obj"};
+            if (!allowed.contains(ext))
+                continue;
+            try
+            {
+                if (!fs::is_regular_file(leaf(root, s, ext)))
+                    continue;
+            }
+            catch (const std::exception &)
+            {
+                continue;
+            }
+            ++count;
+            files.insert(s);
+            if (files.size() > 256)
+                files.erase(std::prev(files.end()));
+        }
+        return {{"files", files}, {"total", count}, {"truncated", count > files.size()}};
+    }
+    if (id == "voxelier_models" || id == "voxelier_extract")
+    {
+        std::ifstream input(resolve(a.at("source"), ".vox"), std::ios::binary);
+        require(bool(input), "cannot open VOX");
+        auto doc = read_document(input);
+        if (id == "voxelier_extract")
+        {
+            int index = integer(a.at("index"), 0, 255);
+            require(size_t(index) < doc.models.size(), "invalid index; list models with voxelier_models");
+            auto &m = doc.models[index];
+            exportVox(m, resolve(a.at("output"), ".vox"));
+            return {{"output", a.at("output")}, {"voxels", m.cells.size()}, {"size", m.size}};
+        }
+        Json models = Json::array();
+        for (auto &m : doc.models)
+            models.push_back({{"index", models.size()}, {"size", m.size}, {"voxels", m.cells.size()}});
+        return {{"models", models}, {"metadataChunks", doc.metadata_chunks}};
+    }
+    if (id == "voxelier_pack")
+    {
+        auto &inputs = a.at("sources");
+        require(inputs.is_array() && inputs.size() >= 2 && inputs.size() <= 256, "expected 2..256 source VOX files");
+        std::vector<Model> models;
+        size_t total = 0;
+        for (auto &item : inputs)
+        {
+            models.push_back(load(resolve(item, ".vox")).model);
+            total += models.back().cells.size();
+            require(total <= 1048576, "PACK voxel limit exceeded");
+        }
+        std::ostringstream bytes;
+        write_pack(models, bytes);
+        save(resolve(a.at("output"), ".vox"), bytes.str());
+        return {{"output", a.at("output")}, {"models", models.size()}, {"voxels", total}};
+    }
     if (id == "voxelier_catalog")
         return catalog();
     if (id == "voxelier_author" || id == "voxelier_iterate" || id == "voxelier_part")
@@ -543,15 +652,66 @@ Json rpc(const fs::path &root, const std::string &line, bool &ready)
             static const std::set<std::string> versions = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"};
             if (!versions.contains(version))
                 version = "2025-11-25";
-            response["result"] = {{"protocolVersion", version},
-                                  {"capabilities", {{"tools", Json::object()}}},
-                                  {"serverInfo", {{"name", "voxelier"}, {"version", VOXELIER_VERSION}}}};
+            response["result"] = {
+                {"protocolVersion", version},
+                {"capabilities",
+                 {{"tools", Json::object()}, {"resources", Json::object()}, {"prompts", Json::object()}}},
+                {"instructions", "Start with voxelier_doctor and voxelier_files. Use simple filenames and fresh "
+                                 "outputs. For multi-model VOX call voxelier_models then voxelier_extract."},
+                {"serverInfo", {{"name", "voxelier"}, {"version", VOXELIER_VERSION}}}};
             ready = true;
         }
         else if (method == "ping")
             response["result"] = Json::object();
         else if (!ready)
             throw std::runtime_error("initialize first");
+        else if (method == "resources/list")
+            response["result"] = {{"resources", Json::array({{{"uri", "voxelier://guide/catalog"},
+                                                              {"name", "Generators, edits and example scene"},
+                                                              {"mimeType", "application/json"}},
+                                                             {{"uri", "voxelier://guide/workflows"},
+                                                              {"name", "Available workflows and limits"},
+                                                              {"mimeType", "application/json"}}})}};
+        else if (method == "resources/templates/list")
+            response["result"] = {{"resourceTemplates", Json::array()}};
+        else if (method == "resources/read")
+        {
+            std::string uri = params.at("uri");
+            if (uri != "voxelier://guide/catalog" && uri != "voxelier://guide/workflows")
+            {
+                code = -32002;
+                throw std::runtime_error("Unknown resource; see resources/list");
+            }
+            std::string image;
+            auto data =
+                call(root, uri.ends_with("/catalog") ? "voxelier_catalog" : "voxelier_doctor", Json::object(), image);
+            response["result"] = {
+                {"contents", Json::array({{{"uri", uri}, {"mimeType", "application/json"}, {"text", data.dump()}}})}};
+        }
+        else if (method == "prompts/list")
+            response["result"] = {
+                {"prompts",
+                 Json::array(
+                     {{{"name", "review_voxel"},
+                       {"description", "Inspect geometry, connectivity and export readiness without changing files."},
+                       {"arguments", Json::array({{{"name", "source"},
+                                                   {"description", "Workspace VOX or scene JSON filename"},
+                                                   {"required", true}}})}}})}};
+        else if (method == "prompts/get")
+        {
+            require(params.at("name") == "review_voxel", "Unknown prompt");
+            std::string source = params.at("arguments").at("source");
+            leaf(root, source);
+            std::string text = "Review " + source +
+                               " without writing files. Check voxelier_files. For VOX call voxelier_models first and "
+                               "report multiple models separately. For a single local asset call voxelier_inspect, "
+                               "voxelier_analyze and voxelier_score. ";
+            if (tools.contains("voxelier_preview"))
+                text += "Inspect voxelier_preview in front and three-quarter views. ";
+            text += "Report concrete defects, uncertainties and recommended fixes before export.";
+            response["result"] = {
+                {"messages", Json::array({{{"role", "user"}, {"content", {{"type", "text"}, {"text", text}}}}})}};
+        }
         else if (method == "tools/list")
             response["result"] = {{"tools", list()}};
         else if (method == "tools/call")
@@ -569,8 +729,16 @@ Json rpc(const fs::path &root, const std::string &line, bool &ready)
             }
             catch (const std::exception &e)
             {
+                std::string message = e.what();
+                std::string hint = "Check tools/list for required arguments and ranges.";
+                if (message.find("cannot create") != message.npos)
+                    hint = "Choose an unused output name and check workspace permissions.";
+                else if (message.find("cannot open") != message.npos)
+                    hint = "Check voxelier_files and the source extension.";
+                Json error = {{"tool", id}, {"error", message}, {"hint", hint}, {"required", tools.at(id).keys}};
                 response["result"] = {{"isError", true},
-                                      {"content", Json::array({{{"type", "text"}, {"text", e.what()}}})}};
+                                      {"structuredContent", error},
+                                      {"content", Json::array({{{"type", "text"}, {"text", error.dump()}}})}};
             }
         }
         else
@@ -589,6 +757,31 @@ Json rpc(const fs::path &root, const std::string &line, bool &ready)
 int agent(int argc, char **argv)
 {
     std::string cmd = argv[1];
+    if (cmd == "doctor" && argc == 2)
+    {
+        std::string image;
+        std::cout << call(".", "voxelier_doctor", Json::object(), image).dump() << "\n";
+        return 0;
+    }
+    if (cmd == "tools" && (argc == 2 || argc == 3))
+    {
+        auto entries = list();
+        if (argc == 2)
+        {
+            std::cout << entries.dump() << "\n";
+            return 0;
+        }
+        std::string id = argv[2];
+        if (!id.starts_with("voxelier_"))
+            id = "voxelier_" + id;
+        for (auto &entry : entries)
+            if (entry["name"] == id)
+            {
+                std::cout << entry.dump(2) << "\n";
+                return 0;
+            }
+        throw std::runtime_error("unknown tool; run voxelier tools");
+    }
     if (cmd == "author" || cmd == "iterate" || cmd == "part")
     {
         require(argc == (cmd == "iterate" ? 7 : 6),
