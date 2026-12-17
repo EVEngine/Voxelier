@@ -45,6 +45,10 @@ def cells(path):
 def evaluate(args, out):
     spec = json.loads((DATA/"manifest.json").read_text(encoding="utf8"))
     rows = []
+    if args.vision:
+        import vision
+        clip = vision.Clip(args.vision)
+        goals = json.loads((Path(__file__).with_name("vision_goals.json")).read_text(encoding="utf8"))
 
     def run(*cmd, reject=False):
         p = subprocess.run([args.voxelier, *cmd], capture_output=True, timeout=180)
@@ -72,6 +76,23 @@ def evaluate(args, out):
             again["output"] = report["output"]
             check(digest(vox) == digest(repeat) and report == again, "unstable reconstruction")
             repeat.unlink()
+            if args.vision:
+                initial = folder/"fitted.vox"
+                vox.rename(initial)
+                selected, result = vision.direct(clip, run, sheet, initial, dict(report, category=kind),
+                                                 folder/"vision", goals[kind], 2)
+                vox.write_bytes(selected.read_bytes())
+                with tempfile.TemporaryDirectory(dir=folder) as tmp:
+                    repeated, replay = vision.direct(clip, run, sheet, initial, dict(report, category=kind),
+                                                     Path(tmp)/"vision", goals[kind], 2)
+                    check(digest(repeated) == digest(vox) and replay == result, "vision replay drift")
+                first_labels = {}
+                for label in report["parts"]:
+                    first_labels.update(dict.fromkeys(cells(folder/"vision"/(label+".vox")), label))
+                proposal_front = vision.rays(first_labels)[2]
+                updated = run("part", vox, folder/"all.vox", kind, "all")
+                report["parts"] = updated["parts"]
+                report["voxels"] = updated["voxels"]
             model = cells(vox)
             check(len(model) == report["voxels"], vox)
             analysis = run("analyze", vox)
@@ -138,9 +159,29 @@ def evaluate(args, out):
                               "accepted a worse render")
                         last = score
                 check(last == trace["after"], "failed rollback")
+                if args.vision:
+                    row.update(goalBefore=result["before"]["goal"], goalAfter=result["after"]["goal"],
+                               holdoutBefore=result["before"]["holdout"], holdoutAfter=result["after"]["holdout"],
+                               refBefore=result["before"]["reference"], refAfter=result["after"]["reference"],
+                               visionRemoved=len(cells(initial))-len(model), inferred=result["inferred"],
+                               hidden=result["hidden"], categoryHit=next(iter(result["categoryScores"])) == kind,
+                               acceptedEdits=sum(t["accepted"] for t in result["trials"]))
+                    for probe, (u, v, *_) in zip(probes, case["frontProbes"]):
+                        region = first_labels.get(proposal_front.get((int(u*w), int(v*h))))
+                        probe["clipLabel"] = result["proposals"].get(region, {}).get("prediction")
+                    row["clipPartHits"] = sum(p["clipLabel"] == vision.canonical(p["expected"])
+                                              for p in probes)
+                    row.update(maskedHits=result["maskedSurface"]["hits"],
+                               maskedPredicted=result["maskedSurface"]["predicted"],
+                               maskedEligible=result["maskedSurface"]["eligible"])
+                    check(result["after"]["goal"] >= result["before"]["goal"], "goal regression")
+                    check(result["after"]["reference"] >= result["before"]["reference"]-.005, "drift")
                 row.update(beforeMAE=trace["before"]["rgbMAE"], afterMAE=last["rgbMAE"],
                            removed=len(original)-len(model), accepted=trace["accepted"],
                            recolored=sum(original[p] != v for p, v in model.items()))
+                if args.vision:
+                    # The unlit fitting metric precedes the CLIP-guided art pass.
+                    row["fittedMAE"] = row.pop("afterMAE")
             flags = [key for key, threshold in spec["criteria"].items()
                      if row[key[3].lower()+key[4:]] < threshold]
             flags.extend(sorted(set(case["parts"]) - report["parts"].keys()))
@@ -166,7 +207,7 @@ def evaluate(args, out):
                   r["components"] == 1 and not r["floating"] for r in rows), "geometry regression")
         check(sum(r["hits"] for r in rows) >= 46 and sum(r["materialHits"] for r in rows) >= 12,
               "probe regression")
-        if args.steps == 6:
+        if args.steps == 6 and not args.vision:
             check(all(r["afterMAE"] < r["beforeMAE"] for r in rows), "render regression")
             check(sum(r["afterMAE"] for r in rows) < 0.9 * sum(r["beforeMAE"] for r in rows),
                   "insufficient render improvement")
@@ -197,7 +238,10 @@ if __name__ == "__main__":
     parser.add_argument("--steps", type=int, choices=range(1, 7), help="evaluate iterative reconstruction")
     parser.add_argument("--render", action="store_true")
     parser.add_argument("--device", choices=["gpu", "cpu", "auto"], default="auto")
+    parser.add_argument("--vision", type=Path, help="local CLIP folder for art direction after --steps")
     options = parser.parse_args()
+    if options.vision and not options.steps:
+        parser.error("--vision requires --steps")
     if options.check:
         with tempfile.TemporaryDirectory() as temp:
             evaluate(options, Path(temp))

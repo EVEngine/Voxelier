@@ -5,6 +5,13 @@ model from a text recipe, inspect it as JSON and export MagicaVoxel VOX 150.
 
 [中文快速入门](docs/usr/start.md) · [Quick start](docs/en/usr/start.md) · [功能边界](docs/dev/scope.md) · [Roadmap](docs/en/dev/scope.md)
 
+## Optional visual feedback
+
+[视觉模型与艺术指导](docs/usr/vision.md) · [Offline CLIP art direction](docs/en/usr/vision.md)
+
+Use `tools/vision.py` with the renderer build for goal-conditioned edits and
+held-out render scoring. Weights are downloaded separately.
+
 ## AI creation benchmark
 
 [真实生成图评测](docs/usr/benchmark.md) · [Reproduce the benchmark](docs/en/usr/benchmark.md)

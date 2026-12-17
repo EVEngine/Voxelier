@@ -1,4 +1,4 @@
-foreach(page index benchmark_zh benchmark_en views_zh views_en creative_zh creative_en game_zh game_en pro_zh pro_en agent_zh agent_en user_zh user_en dev_zh dev_en scope_zh scope_en namespacevoxelier)
+foreach(page index vision_zh vision_en benchmark_zh benchmark_en views_zh views_en creative_zh creative_en game_zh game_en pro_zh pro_en agent_zh agent_en user_zh user_en dev_zh dev_en scope_zh scope_en namespacevoxelier)
     if(NOT EXISTS "html/${page}.html")
         message(FATAL_ERROR "Missing page: ${page}")
     endif()
