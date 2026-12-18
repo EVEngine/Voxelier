@@ -279,6 +279,48 @@ def routing(root):
     print("Route detour, transformed readback, unreachable goals and rollback passed")
 
 
+def network(root):
+    assets = dict(
+        base=dict(
+            size=[28, 28, 1],
+            boxes=[[0, 0, 0, 27, 27, 0, 1]],
+            anchors=dict(door=[2, 14, 1]),
+        ),
+        block=dict(size=[4, 28, 1], boxes=[[0, 0, 0, 3, 27, 0, 1]]),
+    )
+    doc = dict(
+        size=[28, 28, 8],
+        palette=["abcdef"],
+        assets=assets,
+        nodes=dict(square=dict(asset="base", at=[28, 0, 0], turns=1)),
+    )
+    colors = dict.fromkeys(["border", "main", "branch", "junction", "deck", "post"], 1)
+    entrances = dict(
+        south=dict(target="square", anchor="door"),
+        north=[14, 26, 1],
+        east=[26, 14, 1],
+        west=[2, 14, 1],
+        shop=[6, 22, 1],
+    )
+    req = dict(
+        key="test",
+        pitch=4,
+        colors=colors,
+        entrances=entrances,
+        links=[["east", "west"], ["north", "south"]],
+    )
+    dest = root / "town"
+    result = w.assemble(cli, root, doc, dest, network=req)["network"]
+    assert result["counts"]["cross"] == 1 and result["counts"]["tee"] == 1
+    assert result["verifiedSurfaceCells"] > 0 and result["reachable"] == 5
+    readback(dest)
+    doc["nodes"]["barrier"] = dict(asset="block", at=[8, 0, 1])
+    bad = root / "unreachable"
+    fails(lambda: w.assemble(cli, root, doc, bad, dest, network=req), "no network path")
+    assert not bad.exists()
+    print("Network rotated anchor, shared junctions, disconnected rollback passed")
+
+
 def harbor(root):
     scene = root / "port.json"
     subprocess.run([sys.executable, repo / "examples/harbor.py", scene], check=True)
@@ -320,6 +362,39 @@ def harbor(root):
     )
     assert readback(joined)["instances"]["walk208"]["turns"] == 3
     print("Saltwind 22 connections passed")
+    layout, request = root / "layout.json", root / "network.json"
+    subprocess.run(
+        [
+            sys.executable,
+            repo / "examples/harbor_network.py",
+            joined / "scene.json",
+            layout,
+            request,
+        ],
+        check=True,
+    )
+    net = root / "network"
+    network_doc = json.loads(layout.read_bytes())
+    demand = json.loads(request.read_bytes())
+    built = w.assemble(cli, root, network_doc, net, joined, network=demand)
+    graph = built["network"]
+    assert (
+        graph["reachable"] == len(demand["entrances"])
+        and graph["verifiedSurfaceCells"] > 0
+    )
+    assert graph["bridgeSpans"] >= 1 and all(
+        graph["counts"][k] > 0 for k in ("main", "branch", "cross", "tee", "bridge")
+    )
+    manifest = readback(net)
+    for tile in graph["tiles"]:
+        instance = manifest["instances"][tile["key"]]
+        anchors = manifest["assets"][instance["asset"]]["anchors"]
+        assert set(anchors) == {
+            d
+            for i, d in enumerate(("east", "north", "west", "south"))
+            if tile["mask"] & (1 << i)
+        }
+    print("Harbor network", graph["counts"], graph["reachable"], "entrances")
     island, routes = root / "island.json", root / "routes.json"
     subprocess.run(
         [
@@ -368,5 +443,6 @@ with tempfile.TemporaryDirectory() as tmp:
     smoke(Path(tmp))
     stitching(Path(tmp))
     routing(Path(tmp))
+    network(Path(tmp))
     if "--harbor" in sys.argv:
         harbor(Path(tmp))

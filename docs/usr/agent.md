@@ -48,9 +48,22 @@ MCP 工具 voxelier_route 接收 source、全新的 output JSON 和 routes 数�
 
 一批最多 32 条路线，每条路线最多 120 段、展开 50000 个状态。同一路线保持水平，桥墩需包含在桥梁模块内。规划器不计算结构承载、坡道或交叉口。
 
+### 自动生成共享路网
+
+以上方拼接后的港口为输入，连接城门、市政厅、摊位、市集和码头。本示例和独立路径示例分别从同一场景开始。
+
+```sh
+python examples/harbor_network.py joined/scene.json district.json network.json
+python tools/world.py district.json streets --network network.json --reuse joined --voxelier ./voxelier
+```
+
+MCP 调用 voxelier_network，传入 source、新的 output JSON 和 network。key 指定唯一前缀，pitch 为 4 到 32 之间的偶数格宽。entrances 将入口名映射到世界 XYZ 路面中心或 {target, anchor} 引用。入口应位于门前可铺路的空地，同高且坐标差为 pitch 的整数倍。links 是主干道两端的入口名对。工具自动连通分离的主干道，并为其他入口就近铺支路。任一入口无法到达时不发布结果。
+
+water 列出水面资产名。跨水段需要下方整格为水面，并能直线连接两岸。clearance 为预留净空，默认 4。colors 中的 main、branch、border、junction、deck、post 分别指定主干道、支路、路沿、路口、桥面和桥柱色号，从 1 开始。工具按四方向连接生成可编辑资产，并在编译后验证路面连通性。report.json 的 network 记录路线、路口、入口、桥跨和可达路面格数，方向掩码为东 1、北 2、西 4、南 8。重新规划时修改原请求，用 --reuse 引用上次输出。
+
 `--projects` MCP
 
-`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
+`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
 
 ## 批处理、版本和资产检索
 
@@ -105,7 +118,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-统一服务共 48 个工具。可选 tone 为 warm 或 cool。视觉工具返回 PNG、决策、评分和 reviewHoldout，只将最终 VOX 写入工作目录。若留出视角降分，先用 voxelier_preview 从其他角度复核。导出 GLB 时调用 voxelier_game，参数为 source、output、lod 0 与 rig 空数组。需要所有候选文件时见 @ref vision_zh 。权重缺失时 check 返回非零，服务仍可提供原生工具。配置文件包含本机路径，不要跨机器直接复用。
+统一服务共 49 个工具。可选 tone 为 warm 或 cool。视觉工具返回 PNG、决策、评分和 reviewHoldout，只将最终 VOX 写入工作目录。若留出视角降分，先用 voxelier_preview 从其他角度复核。导出 GLB 时调用 voxelier_game，参数为 source、output、lod 0 与 rig 空数组。需要所有候选文件时见 @ref vision_zh 。权重缺失时 check 返回非零，服务仍可提供原生工具。配置文件包含本机路径，不要跨机器直接复用。
 
 ## 运行和接入
 

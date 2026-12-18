@@ -3,6 +3,7 @@
 import argparse
 import stitch
 import routing
+import streets
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -442,10 +443,11 @@ def assemble(
     check=False,
     steps=None,
     routes=None,
+    network=None,
 ):
     need(
-        sum(x is not None for x in (target, steps, routes)) <= 1,
-        "choose target, stitch or route",
+        sum(x is not None for x in (target, steps, routes, network)) <= 1,
+        "choose target, stitch, route or network",
     )
     schedule = plan(doc, root)
     keys = sorted(doc["assets"]) if not target else [ident(target)]
@@ -497,7 +499,25 @@ def assemble(
                 )
                 schedule = plan(doc, root)
                 placed = poses(doc, schedule["waves"])
+            if network is not None:
+                doc, roadmap, extra = streets.solve(
+                    doc, placed, models, network, columns, rotate, add, coord, ident
+                )
+                schedule = plan(doc, root)
+                placed = poses(doc, schedule["waves"])
+                for k in extra:
+                    models[k], records[k] = compile_one(
+                        cli, root, folder, doc, k, cache
+                    )
+                need(
+                    sum(v["voxels"] for v in records.values()) <= 4194304,
+                    "network exceeds library budget",
+                )
+                models = dict(sorted(models.items()))
             report, chunks = validate(doc, placed, models)
+            if network is not None:
+                streets.verify(roadmap, placed, models, columns)
+                report["network"] = roadmap
             if routes is not None:
                 report["routes"] = paths
             if steps is not None:
@@ -540,6 +560,10 @@ O = "object"
 edit = dict(source=S, output=S)
 READ_ONLY = {"voxelier_tasks", "voxelier_compose", "voxelier_validate_world"}
 SPECS = {
+    "voxelier_network": (
+        "Build shared arterial roads, feeders, junctions and water crossings. Supply network {key,pitch,entrances,links,water,colors}. Write resolved JSON.",
+        schema(**edit, network=O),
+    ),
     "voxelier_route": (
         "Lay horizontal paths using A* and directed tiles. Each route needs key, kind, pitch, modules, start and end XYZ centers. Optional startFace/endFace constrain travel.",
         schema(**edit, routes="array"),
@@ -628,7 +652,7 @@ def execute(root, cli, name, args, notify=lambda *a: None):
         "invalid output name",
     )
     need(not os.path.lexists(root / output), "output already exists")
-    if action in ("stitch", "route"):
+    if action in ("stitch", "route", "network"):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "result"
             result = assemble(
@@ -638,11 +662,7 @@ def execute(root, cli, name, args, notify=lambda *a: None):
                 dest,
                 formats=[],
                 notify=notify,
-                **(
-                    {"steps": args["steps"]}
-                    if action == "stitch"
-                    else {"routes": args["routes"]}
-                ),
+                **{k: args[k] for k in ("steps", "routes", "network") if k in args},
             )
             data = (dest / "scene.json").read_bytes()
             need(len(data) <= 16777216, "scene too large")
@@ -680,13 +700,14 @@ if __name__ == "__main__":
     p.add_argument(
         "--route", type=Path, help="JSON array of start/end routing requests"
     )
+    p.add_argument("--network", type=Path, help="street network request JSON")
     p.add_argument("--target")
     p.add_argument("--plan", action="store_true")
     p.add_argument("--check", action="store_true")
     a = p.parse_args()
     try:
         d = json.loads(a.scene.read_bytes())
-        if a.plan and (a.stitch or a.route):
+        if a.plan and (a.stitch or a.route or a.network):
             p.error("routing and stitching need compiled models, remove --plan")
         if a.plan:
             print(json.dumps(plan(d, a.scene.parent)))
@@ -704,6 +725,7 @@ if __name__ == "__main__":
                 a.jobs,
                 a.target,
                 check=a.check,
+                network=json.loads(a.network.read_bytes()) if a.network else None,
                 routes=json.loads(a.route.read_bytes()) if a.route else None,
                 steps=json.loads(a.stitch.read_bytes()) if a.stitch else None,
             )

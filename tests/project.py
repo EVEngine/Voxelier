@@ -115,7 +115,11 @@ async def sdk(root):
         route=dict(key="path",kind="road",pitch=2,start=[1,3,0],end=[7,3,0],modules=["lane"])
         result=await world_call("route",source="lane.json",output="paved.json",routes=[route])
         assert result["routes"]["path"]["tiles"]==4
-        print("All twelve world SDK tools passed")
+        request=dict(key="city",pitch=4,entrances=dict(a=[2,6,0],b=[6,6,0]),links=[["a","b"]],
+            colors=dict.fromkeys(["main","branch","border","deck","post","junction"],1))
+        city=await world_call("network",source="lane.json",output="city.json",network=request)
+        assert city["network"]["reachable"]==2 and city["network"]["verifiedSurfaceCells"]>0
+        print("All thirteen world SDK tools passed")
         reply=await c.call_tool("voxelier_batch",demo,progress_callback=progress)
         assert not reply.isError, reply
         assert [e[0] for e in events]==[0,1,2,3] and events[-1][-1]=="committed", events

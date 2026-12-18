@@ -48,9 +48,22 @@ Use square tiles with entry and exit ports of the requested kind centered on opp
 
 Routing supports one elevation per path, up to 32 requests, 120 tiles and 50000 expanded states per path. Model bridge piers in the modules. The planner does not calculate structural loads, slopes or intersections.
 
+### Build a shared street network
+
+Use the stitched harbor as input for this alternative to independent routes. The example connects the castle gate, town hall, stalls, market and piers.
+
+```sh
+python examples/harbor_network.py joined/scene.json district.json network.json
+python tools/world.py district.json streets --network network.json --reuse joined --voxelier ./voxelier
+```
+
+Call voxelier_network with source, fresh output JSON and network. Set key to a unique prefix, pitch to an even cell width from 4 to 32, and entrances to a dictionary of world XYZ street centers or {target, anchor} references. Use approach points on clear ground at a common height and lattice. Provide links as pairs of entrance IDs for primary corridors. The planner connects remaining components and attaches unserved entrances by local roads. An inaccessible entrance fails the build.
+
+List water asset IDs under water. A crossing requires full water coverage below the deck and straight access to both banks. clearance reserves vertical space above the ground, default 4. Set colors with one-based palette IDs for main, branch, border, junction, deck and post. The planner uses cardinal directions, generates editable assets from the final neighbor masks, and verifies the compiled surface. The network section in report.json lists paths, junctions, entrances, bridge spans and surface reachability. Network masks use east 1, north 2, west 4, south 8. To replan, edit the original request and use the earlier output with --reuse.
+
 `--projects` MCP
 
-`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
+`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
 
 ## Project batches and asset search
 
@@ -105,7 +118,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-This configuration exposes 48 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
+This configuration exposes 49 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
 
 ## Connect a client
 
