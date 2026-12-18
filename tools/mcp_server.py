@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 import workspace
+import world
 
 VISION = "voxelier_vision"
 GUIDE = """Start with voxelier_doctor and voxelier_files. All filenames are relative to the configured
@@ -113,11 +114,13 @@ async def serve(args, clip, status):
         if args.projects:
             guide += (" Use voxelier_session status to resume, voxelier_search to find assets, "
                       "and voxelier_batch with revision, steps and fresh outputs to edit. "
-                      "Bind step outputs with as and use @alias inside subsequent steps.")
-            for name, (desc, schema) in workspace.SPECS.items():
+                      "Bind step outputs with as and use @alias inside subsequent steps. "
+                      "For large layouts call voxelier_plan with size, assets and nodes, then voxelier_tasks. "
+                      "Use voxelier_validate_world before voxelier_export_world.")
+            for name, (desc, schema) in {**workspace.SPECS,**world.SPECS}.items():
                 tools.append(types.Tool(name=name, description=desc, inputSchema=schema,
-                    annotations=types.ToolAnnotations(readOnlyHint=name==workspace.SEARCH, destructiveHint=False,
-                        idempotentHint=name==workspace.SEARCH, openWorldHint=False)))
+                    annotations=types.ToolAnnotations(readOnlyHint=name==workspace.SEARCH or name in world.READ_ONLY, destructiveHint=False,
+                        idempotentHint=name==workspace.SEARCH or name in world.READ_ONLY, openWorldHint=False)))
         server = Server("voxelier", version=hello.serverInfo.version, instructions=guide)
         lock = asyncio.Lock()
 
@@ -147,7 +150,7 @@ async def serve(args, clip, status):
         async def invoke(name, arguments):
             if name == "voxelier_doctor" and not arguments:
                 return status
-            if args.projects and name in workspace.SPECS:
+            if args.projects and (name in workspace.SPECS or name in world.SPECS):
                 context = server.request_context
                 token = getattr(context.meta, "progressToken", None)
                 loop = asyncio.get_running_loop()
@@ -158,6 +161,8 @@ async def serve(args, clip, status):
                     future = asyncio.run_coroutine_threadsafe(emit(done,total,title), loop)
                     future.result(timeout=20)
                 try:
+                    if name in world.SPECS:
+                        return await asyncio.to_thread(world.execute,args.root,args.voxelier,name,arguments,progress)
                     def apply_vision(stage, inputs):
                         isolated = argparse.Namespace(root=stage, voxelier=args.voxelier)
                         return direct(isolated, clip, inputs)[0]
@@ -230,7 +235,7 @@ def main():
         try:
             import mcp
             sdk = True
-            status.update(projects=True, toolCount=status["toolCount"]+len(workspace.SPECS))
+            status.update(projects=True, toolCount=status["toolCount"]+len(workspace.SPECS)+len(world.SPECS))
         except ImportError:
             status["projectsDiagnostic"] = "Install mcp==1.30.0 for project tools"
     if sdk and args.model:

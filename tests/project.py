@@ -83,6 +83,26 @@ async def sdk(root):
         await c.initialize()
         tools=await c.list_tools()
         assert (await c.call_tool("voxelier_doctor",{})).structuredContent["toolCount"]==len(tools.tools)
+        async def world_call(name,**kw):
+            r=await c.call_tool("voxelier_"+name,kw)
+            assert not r.isError,r
+            return r.structuredContent
+        cube=dict(size=[1,1,1],boxes=[[0,0,0,0,0,0,1]],anchors=dict(foot=[0,0,0]))
+        scene=dict(size=[8,8,8],assets=dict(base=cube),palette=["fcab00"],nodes=dict(a=dict(asset="base")))
+        await world_call("plan",brief=scene,output="one.json")
+        assert (await world_call("tasks",source="one.json"))["missing"]==[]
+        await world_call("prefab",source="one.json",output="two.json",key="cap",spec=cube)
+        await world_call("anchor",source="two.json",output="three.json",key="base",anchor="top",point=[0,0,1])
+        await world_call("place",source="three.json",output="four.json",key="b",spec=dict(asset="cap"))
+        await world_call("snap",source="four.json",output="five.json",key="b",
+                         link={"from":"foot","target":"a","to":"top"})
+        assert (await world_call("compose",source="five.json"))["poses"]["b"]["at"]==[0,0,1]
+        assert not (await world_call("validate_world",source="five.json"))["issues"]
+        await world_call("overview",source="five.json",output="port.png")
+        for ext in ("glb","vox"):
+            await world_call("export_world",source="five.json",output="port."+ext)
+        assert (await c.call_tool("voxelier_overview",dict(source="five.json",output="port.png"))).isError
+        print("All ten world SDK tools passed")
         reply=await c.call_tool("voxelier_batch",demo,progress_callback=progress)
         assert not reply.isError, reply
         assert [e[0] for e in events]==[0,1,2,3] and events[-1][-1]=="committed", events

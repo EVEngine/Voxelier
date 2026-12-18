@@ -1,5 +1,29 @@
 # Agent authoring {#agent_en}
 
+## Split a world into independent modeling tasks
+
+The agent supplies a structural layout. Generate Saltwind with the commands below. Use fresh output names. Build the tower and ship on separate workers if desired. Edit port.json before the final command to rebuild changed assets.
+
+```sh
+python examples/harbor.py port.json
+python tools/world.py port.json --plan
+python tools/world.py port.json tower --target spire6 --voxelier ./voxelier
+python tools/world.py port.json ship --target cog0 --voxelier ./voxelier
+python tools/world.py port.json town --reuse tower --reuse ship --jobs 4 --voxelier ./voxelier
+python tools/world.py port.json revision --reuse town --voxelier ./voxelier
+```
+
+
+- Set size in Z-up cells. Each entry in assets specifies size, palette (inherits the global array of RGB hex strings) and boxes. Each box has inclusive XYZ endpoints followed by a one-based color. Alternatively set source to a flat single-model VOX with RGBA, text recipe or native scene JSON in the same directory.
+- Each entry in nodes names an instance. Set asset, local grid vertex at and counterclockwise quarter turns around Z via turns. Omit asset for a group. Use parent to nest groups or template to instantiate a local node dictionary from templates. Expanded names join path elements with double underscores.
+- Define named local vertices under anchors. Replace at with snap using from for the moving anchor, target and to for the destination instance and anchor, and optional offset in target axes. Rotation inherits from the parent.
+- plan.json records dependencies, parallel waves and blocked tasks. Missing sources allow other targets to compile. Reuse checks source, executable and product hashes. Each assembly rechecks bounds, voxel overlap and vertical contact across the whole world. Contact alone does not imply physical stability. chunks.json indexes instances in 128 by 128 columns.
+- manifest.json records world poses. world.vox shares a palette across scene nodes. world.glb shares meshes in Y-up space. overview.png is a top projection. Limits are 256 assets, 4194304 library cells, 32768 nodes, 32 million instantiated cells, 255 VOX materials and 16777216 overview pixels.
+
+`--projects` MCP
+
+`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
+
 ## Project batches and asset search
 
 Create an empty workspace and copy examples/scenes/village.json into it. The first command uses only Python's standard library and the CLI. The next two enable MCP project tools without CLIP.
@@ -53,7 +77,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-This configuration exposes 36 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
+This configuration exposes 46 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
 
 ## Connect a client
 

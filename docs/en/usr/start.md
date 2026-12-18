@@ -41,7 +41,7 @@ Use integer arguments and zero-based inclusive Z-up coordinates. Axis constants 
 ## Interchange
 
 Read VOX 150/200 with default or explicit palettes. Write VOX 150. Use inspect then extract scene.vox 0 part.vox for a zero-based local model. Extraction retains MATL and colours but drops scene transforms, instances, layers, display order and cameras. Direct editing rejects side metadata.
-Use pack pair.vox a.vox b.vox with identical palettes and materials. Limit 256 models, 1048576 total cells and 64 MiB of MAIN content.
+Use pack pair.vox a.vox b.vox with identical palettes and materials. Limit 256 models, 4194304 total cells and 64 MiB of MAIN content.
 Engine builds also offer surface input.vox output.obj for uncoloured exposed faces without emission. Legacy text recipes remain supported, see examples/cabin.txt.
 
 ## Headless rendering

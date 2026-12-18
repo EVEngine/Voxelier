@@ -1,0 +1,617 @@
+"""Sparse scene planner, independent prefab compiler and world assembly."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+from world_formats import parse_vox, export_scene, overview
+
+ID = r"[a-zA-Z][a-zA-Z0-9_-]{0,63}"
+ORIGIN = (0, 0, 0)
+
+
+def need(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def ident(value):
+    need(isinstance(value, str) and re.fullmatch(ID, value), "invalid identifier")
+    return value
+
+
+def coord(p):
+    need(
+        isinstance(p, (list, tuple))
+        and len(p) == 3
+        and all(type(n) is int and abs(n) <= 65536 for n in p),
+        "expected three integer coordinates",
+    )
+    return tuple(p)
+
+
+def add(a, b):
+    return tuple(i + j for i, j in zip(a, b))
+
+
+def rotate(p, t):
+    x, y, z = p
+    return ((x, y, z), (-y, x, z), (-x, -y, z), (y, -x, z))[t % 4]
+
+
+def encode(obj):
+    return (
+        json.dumps(obj, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    ).encode()
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def source(root, name):
+    need(
+        isinstance(name, str) and re.fullmatch(ID + r"\.(vox|json|txt)", name),
+        "expected a local .vox, .txt or .json",
+    )
+    need(
+        not re.match(r"(?i)(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])\.", name),
+        "reserved filename",
+    )
+    path = root / name
+    if not os.path.lexists(path):
+        return None
+    need(
+        not path.is_symlink()
+        and path.is_file()
+        and path.stat().st_nlink == 1
+        and path.stat().st_size <= 16777216,
+        "invalid asset file " + name,
+    )
+    return path.read_bytes()
+
+
+def recipe(doc, spec):
+    colors = spec.get("palette", doc.get("palette", []))
+    need(
+        0 < len(colors) <= 255
+        and all(re.fullmatch("[0-9A-Fa-f]{6}", c) for c in colors),
+        "invalid palette",
+    )
+    lines = ["size %d %d %d" % coord(spec["size"])]
+    lines.extend(f"color {i+1} {v}" for i, v in enumerate(colors))
+    for box in spec["boxes"]:
+        need(
+            len(box) == 7 and all(type(n) is int and 0 <= n <= 255 for n in box),
+            "invalid box",
+        )
+        lines.append("box " + " ".join(map(str, box)))
+    return ("\n".join(lines) + "\n").encode()
+
+
+def expand(doc):
+    nodes = dict(doc["nodes"])
+
+    def visit(prefix, group, stack):
+        if "template" not in group:
+            return
+        key = ident(group["template"])
+        need(key not in stack and "asset" not in group, "recursive or invalid template")
+        for suffix, local in doc["templates"][key].items():
+            name = ident(prefix + "__" + ident(suffix))
+            need(
+                name not in nodes and len(nodes) < 32768,
+                "duplicate or excessive template instances",
+            )
+            item = dict(
+                local,
+                parent=(
+                    prefix + "__" + local["parent"] if local.get("parent") else prefix
+                ),
+            )
+            if "snap" in item:
+                item["snap"] = dict(
+                    item["snap"], target=prefix + "__" + item["snap"]["target"]
+                )
+            nodes[name] = item
+            visit(name, item, stack + [key])
+
+    for name, node in doc["nodes"].items():
+        visit(name, node, [])
+    return dict(doc, nodes=nodes)
+
+
+def graph(doc):
+    doc = expand(doc)
+    size = coord(doc["size"])
+    need(all(0 < n <= 16384 for n in size) and size[2] <= 2048, "invalid world size")
+    assets = doc["assets"]
+    nodes = doc["nodes"]
+    need(0 < len(assets) <= 256 and 0 < len(nodes) <= 32768, "invalid scene count")
+    need(
+        len({k.lower() for k in assets}) == len(assets),
+        "case insensitive asset collision",
+    )
+    deps = {}
+    for name, spec in assets.items():
+        ident(name)
+        need(
+            not re.fullmatch("(?i)CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", name),
+            "reserved asset",
+        )
+        need(
+            ("source" in spec) != ("boxes" in spec),
+            "one source or box recipe per prefab",
+        )
+        for key, p in spec.get("anchors", {}).items():
+            ident(key)
+            coord(p)
+        deps["build:" + name] = []
+    for name, spec in nodes.items():
+        ident(name)
+        parent = spec.get("parent")
+        if parent:
+            need(
+                parent in nodes and "asset" not in nodes[parent],
+                "expected parent group " + str(parent),
+            )
+        a = spec.get("asset")
+        need(a is None or a in assets, "undeclared prefab " + str(a))
+        t = spec.get("turns", 0)
+        need(type(t) is int and 0 <= t < 4, "turns must be 0..3")
+        coord(spec.get("at", ORIGIN))
+        task = []
+        if a:
+            task.append("build:" + a)
+        if parent:
+            task.append("place:" + parent)
+        if "snap" in spec:
+            link = spec["snap"]
+            target = link["target"]
+            need(
+                target in nodes and a and "asset" in nodes[target],
+                "snap needs two asset instances",
+            )
+            need("at" not in spec, "snapped placement cannot have at")
+            for asset, key in [(a, link["from"]), (nodes[target]["asset"], link["to"])]:
+                need(
+                    key in assets[asset].get("anchors", {}),
+                    "unknown anchor " + str(key),
+                )
+            coord(link.get("offset", ORIGIN))
+            task.append("place:" + target)
+        deps["place:" + name] = task
+    deps["validate"] = list(deps)
+    deps["export"] = ["validate"]
+    waves = []
+    done = set()
+    while len(done) < len(deps):
+        wave = sorted(
+            k
+            for k, v in deps.items()
+            if k not in done and all(dep in done for dep in v)
+        )
+        need(wave and len(waves) < 128, "cycle or excessive dependency depth")
+        waves.append(wave)
+        done.update(wave)
+    return deps, waves
+
+
+def plan(doc, root):
+    deps, waves = graph(doc)
+    missing = []
+    for name, spec in doc["assets"].items():
+        if "source" in spec and source(root, spec["source"]) is None:
+            missing.append(name)
+    blocked = {"build:" + k for k in missing}
+    for wave in waves:
+        blocked.update(k for k in wave if any(dep in blocked for dep in deps[k]))
+    return dict(
+        tasks=deps,
+        waves=waves,
+        missing=missing,
+        blocked=sorted(blocked),
+        ready=[x for x in waves[0] if x not in blocked],
+    )
+
+
+def poses(doc, waves):
+    doc = expand(doc)
+    nodes = doc["nodes"]
+    placed = {}
+    for wave in waves:
+        for key in wave:
+            if not key.startswith("place:"):
+                continue
+            name = key[6:]
+            spec = nodes[name]
+            parent = placed.get(spec.get("parent"), dict(at=ORIGIN, turns=0))
+            t = (parent["turns"] + spec.get("turns", 0)) % 4
+            p = add(parent["at"], rotate(spec.get("at", ORIGIN), parent["turns"]))
+            if "snap" in spec:
+                link = spec["snap"]
+                base = placed[link["target"]]
+                local = doc["assets"][spec["asset"]]["anchors"][link["from"]]
+                remote = doc["assets"][base["asset"]]["anchors"][link["to"]]
+                target = add(
+                    base["at"],
+                    rotate(add(remote, link.get("offset", ORIGIN)), base["turns"]),
+                )
+                p = add(target, rotate(tuple(-v for v in local), t))
+            placed[name] = dict(spec, at=p, turns=t)
+    return placed
+
+
+def compile_one(cli, root, folder, doc, key, cache):
+    spec = doc["assets"][key]
+    filename = spec.get("source", "recipe.txt")
+    data = source(root, filename) if "source" in spec else recipe(doc, spec)
+    need(data is not None, "missing source " + filename)
+    ext = Path(filename).suffix
+    stamp = digest(ext.encode() + data + cache["binary"])
+    out = folder / (key + ".vox")
+    glb = folder / (key + ".glb")
+    prior = cache["records"].get(key, {})
+    reused = False
+    if prior.get("key") == stamp:
+        paths = [cache["paths"][key] / "assets" / p.name for p in (out, glb)]
+        if all(
+            p.is_file() and digest(p.read_bytes()) == prior[p.suffix] for p in paths
+        ):
+            for p in paths:
+                shutil.copyfile(p, folder / p.name)
+            reused = True
+
+    def run(*args):
+        proc = subprocess.run([cli, *args], capture_output=True, timeout=120)
+        need(
+            not proc.returncode, key + ": " + proc.stderr.decode(errors="replace")[:400]
+        )
+
+    if ext != ".vox":
+        src = out.with_suffix(ext)
+        src.write_bytes(data)
+    if not reused:
+        if ext == ".vox":
+            out.write_bytes(data)
+        else:
+            run("scene" if ext == ".json" else "build", src, out)
+        run("game", out, glb, "0")
+    model = parse_vox(out.read_bytes())
+    info = {
+        "key": stamp,
+        ".vox": digest(out.read_bytes()),
+        ".glb": digest(glb.read_bytes()),
+        "size": model["size"],
+        "voxels": len(model["xyz"]) // 4,
+        "reused": reused,
+        "anchors": spec.get("anchors", {}),
+    }
+    return model, info
+
+
+def validate(doc, placed, models):
+    size = doc["size"]
+    occupancy = {}
+    chunks = {}
+    rotated = {}
+    errors = []
+    overlap = 0
+    contacts = {}
+    instances = 0
+    voxels = 0
+    for name, node in placed.items():
+        if "asset" not in node:
+            continue
+        instances += 1
+        key, t = node["asset"], node["turns"]
+        x, y, z = node["at"]
+        model = models[key]
+        voxels += len(model["xyz"]) // 4
+        need(voxels <= 32000000, "world exceeds 32 million instantiated voxels")
+        if (key, t) not in rotated:
+            cols = {}
+            for u, v, h, c in struct.iter_unpack("4B", model["xyz"]):
+                # Cell indices rotate around the grid vertex, not the cell center.
+                i, j, _ = rotate((u, v, h), t)
+                i -= t in (1, 2)
+                j -= t in (2, 3)
+                cols[i, j] = cols.get((i, j), 0) | (1 << h)
+            rotated[key, t] = cols
+        cols = rotated[key, t]
+        region = set()
+        support = []
+        invalid = False
+        invalid_overlap = False
+        for (u, v), bits in cols.items():
+            i, j = x + u, y + v
+            if not (
+                0 <= i < size[0]
+                and 0 <= j < size[1]
+                and z >= 0
+                and z + bits.bit_length() <= size[2]
+            ):
+                invalid = True
+                continue
+            mask = bits << z
+            prev = occupancy.get((i, j), 0)
+            if mask & prev:
+                if not invalid_overlap:
+                    invalid_overlap = True
+                    errors.append(
+                        dict(
+                            instance=name,
+                            reason="overlap",
+                            at=[
+                                i,
+                                j,
+                                ((mask & prev) & -(mask & prev)).bit_length() - 1,
+                            ],
+                        )
+                    )
+                overlap += (mask & prev).bit_count()
+            occupancy[i, j] = prev | mask
+            region.add((i // 128, j // 128))
+            support.append((i, j, mask))
+        if invalid:
+            errors.append(dict(instance=name, reason="outside world"))
+        for i, j in sorted(region):
+            chunks.setdefault(f"{i}_{j}", []).append(name)
+        contacts[name] = support
+    # Only count external support. A column cannot support itself.
+    for name, cols in contacts.items():
+        if not any(
+            mask & 1 or ((mask >> 1) & ~mask & occupancy[i, j]) for i, j, mask in cols
+        ):
+            errors.append(dict(instance=name, reason="no vertical support"))
+    need(instances, "empty world")
+    return (
+        dict(
+            size=size,
+            instances=instances,
+            assets=len(models),
+            voxels=voxels,
+            snapped=sum("snap" in v for v in placed.values()),
+            chunks=len(chunks),
+            overlaps=overlap,
+            issues=len(errors),
+            examples=errors[:24],
+        ),
+        chunks,
+    )
+
+
+def assemble(
+    cli,
+    root,
+    doc,
+    dest,
+    reuse=None,
+    jobs=4,
+    target=None,
+    formats=("vox", "glb", "png"),
+    notify=lambda *a: None,
+    check=False,
+):
+    schedule = plan(doc, root)
+    keys = sorted(doc["assets"]) if not target else [ident(target)]
+    need(
+        1 <= jobs <= 16 and (check or not os.path.lexists(dest)),
+        "use 1..16 jobs and a fresh output directory",
+    )
+    cache = dict(binary=hashlib.sha256(cli.read_bytes()).digest(), records={}, paths={})
+    for path in (reuse if isinstance(reuse, list) else [reuse]):
+        if path:
+            previous = json.loads((path / "manifest.json").read_bytes())["assets"]
+            cache["records"].update(previous)
+            cache["paths"].update(dict.fromkeys(previous, path))
+    models = {}
+    records = {}
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        stage = Path(tmp) / "world"
+        folder = stage / "assets"
+        folder.mkdir(parents=True)
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            pending = {
+                k: pool.submit(compile_one, cli, root, folder, doc, k, cache)
+                for k in keys
+            }
+            for k, future in pending.items():
+                try:
+                    models[k], records[k] = future.result()
+                except Exception as e:
+                    raise ValueError("build:" + k + " failed: " + str(e)) from e
+                need(
+                    sum(v["voxels"] for v in records.values()) <= 4194304,
+                    "world library exceeds 4194304 voxels",
+                )
+                notify(len(records), len(keys) + 2, "built " + k)
+        nodes = {}
+        chunks = {}
+        report = {}
+        if not target:
+            placed = poses(doc, schedule["waves"])
+            report, chunks = validate(doc, placed, models)
+            if check:
+                return report
+            need(not report["issues"], json.dumps(report))
+            notify(len(keys) + 1, len(keys) + 2, "validated")
+            nodes = {k: v for k, v in placed.items() if "asset" in v}
+            export_scene(stage, models, nodes, doc["size"], formats)
+            if "png" in formats:
+                overview(stage / "overview.png", models, nodes, doc["size"])
+        report.update(
+            reused=sum(v["reused"] for v in records.values()),
+            compiled=sum(not v["reused"] for v in records.values()),
+        )
+        for name, data in [
+            ("scene", doc),
+            ("plan", schedule),
+            ("chunks", chunks),
+            ("report", report),
+            ("manifest", dict(size=doc["size"], assets=records, instances=nodes)),
+        ]:
+            (stage / (name + ".json")).write_bytes(encode(data))
+        stage.rename(dest)
+    return report
+
+
+def schema(**fields):
+    return dict(
+        type="object",
+        required=list(fields),
+        additionalProperties=False,
+        properties={k: dict(type=v) for k, v in fields.items()},
+    )
+
+
+S = "string"
+O = "object"
+edit = dict(source=S, output=S)
+READ_ONLY = {"voxelier_tasks", "voxelier_compose", "voxelier_validate_world"}
+SPECS = {
+    "voxelier_plan": (
+        "Save a structural brief (size, assets, nodes) as new JSON and derive task waves.",
+        schema(brief=O, output=S),
+    ),
+    "voxelier_tasks": (
+        "Inspect dependencies, missing prefab sources and ready work.",
+        schema(source=S),
+    ),
+    "voxelier_prefab": (
+        "Define or replace a prefab (source filename or size and boxes) in a fresh scene JSON.",
+        schema(**edit, key=S, spec=O),
+    ),
+    "voxelier_anchor": (
+        "Set a local grid anchor on a prefab in a fresh scene JSON.",
+        schema(**edit, key=S, anchor=S, point="array"),
+    ),
+    "voxelier_place": (
+        "Add or update an instance or group (asset, parent, at, turns).",
+        schema(**edit, key=S, spec=O),
+    ),
+    "voxelier_snap": (
+        "Attach key to another instance via link {from,target,to,offset}.",
+        schema(**edit, key=S, link=O),
+    ),
+    "voxelier_compose": (
+        "Resolve world poses of all groups and instances.",
+        schema(source=S),
+    ),
+    "voxelier_validate_world": (
+        "Compile and check bounds, overlap and contact.",
+        schema(source=S),
+    ),
+    "voxelier_overview": (
+        "Render validated world to a new top-down PNG.",
+        schema(**edit),
+    ),
+    "voxelier_export_world": (
+        "Write validated scene to a fresh .vox or .glb.",
+        schema(**edit),
+    ),
+}
+
+
+def execute(root, cli, name, args, notify=lambda *a: None):
+    action = name.removeprefix("voxelier_")
+    if action == "plan":
+        doc = args["brief"]
+    else:
+        need(args["source"].endswith(".json"), "expected JSON")
+        doc = json.loads(source(root, args["source"]))
+    if action in ("place", "prefab", "anchor", "snap"):
+        key = ident(args["key"])
+        if action == "anchor":
+            doc["assets"][key].setdefault("anchors", {})[ident(args["anchor"])] = coord(
+                args["point"]
+            )
+        elif action == "snap":
+            doc["nodes"][key].pop("at", None)
+            doc["nodes"][key]["snap"] = args["link"]
+        else:
+            doc["nodes" if action == "place" else "assets"][key] = args["spec"]
+    schedule = plan(doc, root)
+    if action == "tasks":
+        return schedule
+    if action == "compose":
+        return dict(poses=poses(doc, schedule["waves"]))
+    if action == "validate_world":
+        return assemble(cli, root, doc, root / "unused", notify=notify, check=True)
+    output = args["output"]
+    ext = (
+        "png"
+        if action == "overview"
+        else "(vox|glb)" if action == "export_world" else "json"
+    )
+    need(
+        re.fullmatch(ID + r"\." + ext, output)
+        and not re.match(r"(?i)(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])\.", output),
+        "invalid output name",
+    )
+    need(not os.path.lexists(root / output), "output already exists")
+    if ext == "json":
+        data = encode(doc)
+        need(len(data) <= 16777216, "scene too large")
+        result = dict(
+            tasks=len(schedule["tasks"]),
+            missing=schedule["missing"],
+            ready=schedule["ready"],
+        )
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "result"
+            fmt = output.split(".")[-1]
+            result = assemble(cli, root, doc, dest, formats=[fmt], notify=notify)
+            data = (
+                dest / ("overview.png" if fmt == "png" else "world." + fmt)
+            ).read_bytes()
+    with (root / output).open("xb") as f:
+        f.write(data)
+    return dict(result, output=output, sha256=digest(data))
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("scene", type=Path)
+    p.add_argument("output", type=Path, nargs="?")
+    p.add_argument("--voxelier", type=Path)
+    p.add_argument("--jobs", type=int, default=4)
+    p.add_argument("--reuse", type=Path, action="append")
+    p.add_argument("--target")
+    p.add_argument("--plan", action="store_true")
+    p.add_argument("--check", action="store_true")
+    a = p.parse_args()
+    try:
+        d = json.loads(a.scene.read_bytes())
+        if a.plan:
+            print(json.dumps(plan(d, a.scene.parent)))
+        else:
+            need(
+                a.voxelier and (a.output or a.check),
+                "provide --voxelier and a fresh output",
+            )
+            result = assemble(
+                a.voxelier.resolve(),
+                a.scene.parent,
+                d,
+                a.output or Path("unused"),
+                a.reuse,
+                a.jobs,
+                a.target,
+                check=a.check,
+            )
+            print(json.dumps(result))
+            if result.get("issues"):
+                sys.exit(1)
+    except Exception as exc:
+        sys.exit(str(exc))

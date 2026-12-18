@@ -55,7 +55,7 @@ emit(2,70,1);
 
 读取 VOX 150/200，含默认调色板和显式 RGBA。支持单模型及共享调色板与材质的 PACK。导出 VOX 150。
 可用 inspect 查看多模型，再用 extract scene.vox 0 part.vox 提取零基索引的局部模型。提取保留颜色和 MATL，忽略实例变换、图层、显示顺序、相机与其他场景信息。直接编辑带场景元数据的文件将报错。
-pack pair.vox a.vox b.vox 创建同调色板、同材质的模型包，最多 256 个模型，合计最多 1048576 个体素。读取 MAIN 内容上限 64 MiB。
+pack pair.vox a.vox b.vox 创建同调色板、同材质的模型包，最多 256 个模型，合计最多 4194304 个体素。读取 MAIN 内容上限 64 MiB。
 完整引擎构建还支持 surface input.vox output.obj，输出无颜色的外露面，不保留发光。旧版文本配方见 examples/cabin.txt。
 
 ## 无窗口渲染
