@@ -1,9 +1,9 @@
 name: CI
 on:
   push:
-    branches: [main, dev]
+    branches: [dev, main]
   pull_request:
-    branches: [main, dev]
+    branches: [dev, main]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -35,6 +35,12 @@ jobs:
         run: cmake -S . -B build/core -DVOXELIER_WITH_EVENGINE=OFF -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/core --config Release --parallel 3
       - run: ctest --test-dir build/core -C Release --output-on-failure --no-tests=error
+      - name: Verify MCP project sessions with the Python SDK
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mcp"
+          "$RUNNER_TEMP/mcp/bin/python" -m pip install mcp==1.30.0
+          "$RUNNER_TEMP/mcp/bin/python" tests/project.py build/core/voxelier --sdk
       - name: Package and test extracted core
         if: inputs.package_tag != ''
         env:

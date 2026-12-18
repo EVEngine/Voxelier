@@ -1,5 +1,11 @@
 # Voxelier
 
+The default branch is `dev`. Target it for development pull requests.
+Use `main` for stable sources and [Releases](https://github.com/EVEngine/Voxelier/releases/latest)
+for published binaries. CI checks pushes and pull requests on both branches.
+Development builds and pull requests provide a seven-day HTML preview
+in the Documentation workflow. Only `main` deploys the public site.
+
 Deterministic voxel art for coding agents and game developers. Build a small
 model from a text recipe, inspect it as JSON and export MagicaVoxel VOX 150.
 

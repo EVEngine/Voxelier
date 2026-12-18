@@ -1,6 +1,8 @@
 # Release procedure
 
-Use the CMake project version as the single source for the CLI and MCP. Update it on main before cutting a tag.
+Use the CMake project version as the single source for the CLI and MCP. Develop on `dev` and update the version there. Merge the tested changes
+into `main` through a release pull request. When creating the pre-release,
+explicitly select the verified `main` commit because GitHub defaults to `dev`.
 
 1. Run Release manually on main with the candidate tag and publish disabled for a preview. Download the four artifacts from Actions. On Unix use unzip or restore execute permission with chmod +x voxelier.
 2. Publish a GitHub **pre-release** for that commit using the same tag. This runs the EVEngine-style release sequence automatically. A draft alone does not trigger it.
