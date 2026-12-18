@@ -27,6 +27,8 @@ if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(NAME world_workflow COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/world_test.py"
         "$<TARGET_FILE:voxelier>")
+    add_test(NAME atlas_stream COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/stream_test.py"
+        "$<TARGET_FILE:voxelier>")
     add_test(NAME project_workflow COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/project.py"
         "$<TARGET_FILE:voxelier>")
     add_test(NAME creation_benchmark COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/benchmark.py"

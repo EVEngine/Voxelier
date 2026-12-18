@@ -139,7 +139,13 @@ async def sdk(root):
         assert spatial["total"]==1
         revised=await world_call("atlas",source="tiles",output="moved",request=dict(area=[0,0,4,4],put=dict(a=dict(asset="base",at=[1,1,0]))))
         assert revised["atlas"]["changed"]==["0_0"]
-        print("All sixteen world SDK tools passed")
+        streamed=await world_call("stream",source="tiles",query=dict(steps=["0_0","0_0"],capacity=1))
+        assert streamed["hits"]==1 and streamed["loaded"]==1
+        saved=await world_call("revision",source="tiles",output="snapshot",request=dict(action="edit",patch=dict(area=[0,0,4,4],put=dict(a=dict(asset="base",at=[2,2,0])))))
+        assert saved["published"] and saved["seams"]["lost"]==0
+        diff=await world_call("stream",source="snapshot",query=dict(action="diff",against="tiles"))
+        assert diff["changed"]["nodes"]==["a"]
+        print("All eighteen world SDK tools passed")
         reply=await c.call_tool("voxelier_batch",demo,progress_callback=progress)
         assert not reply.isError, reply
         assert [e[0] for e in events]==[0,1,2,3] and events[-1][-1]=="committed", events

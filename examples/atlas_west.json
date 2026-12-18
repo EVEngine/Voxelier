@@ -1,0 +1,26 @@
+{
+  "source": "Origin",
+  "output": "West",
+  "request": {
+    "action": "edit",
+    "author": "west",
+    "patch": {
+      "area": [
+        1024,
+        896,
+        128,
+        128
+      ],
+      "put": {
+        "signal12": {
+          "asset": "channel_beacon12",
+          "at": [
+            1049,
+            941,
+            1
+          ]
+        }
+      }
+    }
+  }
+}

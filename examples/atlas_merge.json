@@ -1,0 +1,9 @@
+{
+  "source": "Origin",
+  "output": "Union",
+  "request": {
+    "action": "merge",
+    "left": "West",
+    "right": "East"
+  }
+}

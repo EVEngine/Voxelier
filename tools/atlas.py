@@ -155,13 +155,59 @@ def classify(key, spec, model, tags):
     return "prop", "fallback"
 
 
-def survey(doc, placed, models, contacts, occupancy):
+def survey(doc, placed, models, contacts, occupancy, chunks, prior, records):
     semantics = {
         k: classify(k, doc["assets"][k], model, doc.get("tags", {}))
         for k, model in models.items()
     }
-    index = {}
+    # A road frontage reads the neighboring occupancy even across a tile edge.
+    # Fingerprint those dependencies as well as the local geometry.
+    fingerprints = {}
     for name, cols in contacts.items():
+        node = placed[name]
+        key = node["asset"]
+        signature = [node, records[key][".vox"], semantics[key]]
+        if semantics[key][0] == "road":
+            signature.append(
+                [
+                    (
+                        occupancy[x, y],
+                        occupancy.get((x + 1, y), 0),
+                        occupancy.get((x - 1, y), 0),
+                        occupancy.get((x, y + 1), 0),
+                        occupancy.get((x, y - 1), 0),
+                    )
+                    for x, y, _ in cols
+                ]
+            )
+        fingerprints[name] = sha(pack(signature))
+    previous = {}
+    if prior and (prior / "atlas.json").is_file():
+        previous = json.loads(readfile(prior / "atlas.json"))["regions"]
+    blobs = {}
+    stamps = {}
+    changed = []
+    pending = set()
+    for tile, names in sorted(chunks.items()):
+        stamp = sha(pack([1, [(n, fingerprints[n]) for n in sorted(names)]]))
+        stamps[tile] = stamp
+        old = previous.get(tile, {})
+        if old.get("indexStamp") == stamp:
+            file = prior / "regions" / tile / "spatial.json"
+            if (
+                file.is_file()
+                and file.resolve()
+                == prior.resolve() / "regions" / tile / "spatial.json"
+            ):
+                data = readfile(file)
+                if sha(data) == old.get("indexHash"):
+                    blobs[tile] = data
+                    continue
+        pending.update(names)
+        changed.append(tile)
+    index = {}
+    for name in sorted(pending):
+        cols = contacts[name]
         node = placed[name]
         key = node["asset"]
         kind, reason = semantics[key]
@@ -190,7 +236,15 @@ def survey(doc, placed, models, contacts, occupancy):
                 if abs(tops.get((x - dx, y - dy), -100) - z) <= 1:
                     edge.append([x, y, z, dx, dy])
         entry["edge"] = edge
-    return index
+    for tile in changed:
+        blobs[tile] = pack({n: index[n] for n in chunks[tile]})
+    return dict(
+        blobs=blobs,
+        stamps=stamps,
+        changed=changed,
+        rows=len(pending),
+        counts=Counter(semantics[placed[n]["asset"]][0] for n in contacts),
+    )
 
 
 def readfile(path):
@@ -429,8 +483,15 @@ def export(stage, doc, models, nodes, records, chunks, prior, spatial):
             },
             instances={n: nodes[n]["asset"] for n in names},
         )
-        (dst / "library.json").write_bytes(pack(manifest))
-        (dst / "spatial.json").write_bytes(pack({k: spatial[k] for k in names}))
+        raw = pack(manifest)
+        blob = spatial["blobs"][tile]
+        regions[tile].update(
+            indexStamp=spatial["stamps"][tile],
+            indexHash=sha(blob),
+            libraryHash=sha(raw),
+        )
+        (dst / "library.json").write_bytes(raw)
+        (dst / "spatial.json").write_bytes(blob)
     links = {
         k: v["profile"]["urban"]["links"] for k, v in doc.get("boroughs", {}).items()
     }
@@ -443,5 +504,7 @@ def export(stage, doc, models, nodes, records, chunks, prior, spatial):
         reused=len(regions) - len(dirty),
         pages=sum(len(r["pages"]) for r in regions.values()),
         voxels=sum(p["voxels"] for r in regions.values() for p in r["pages"]),
-        semantics=Counter(row["kind"] for row in spatial.values()),
+        semantics=spatial["counts"],
+        indexChanged=spatial["changed"],
+        indexedInstances=spatial["rows"],
     )

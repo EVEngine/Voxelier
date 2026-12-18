@@ -160,6 +160,24 @@ python tools/world.py atlas/scene.json updated --atlas examples/local_edit.json 
 - voxelier_spatial 接受 source 目录名与 query。例如 `{"area":[1152,768,128,128],"kind":"building","limit":20}`。支持 offset。按实际 XY 占地查询，返回实例而非建筑内部部件。分类参考标签、生成器、端口、名称与形状。可以用 tags 按资产覆盖为 road、building、terrain、water、vegetation、cloud 或 prop。
 - query 增加 to 矩形时，按路缘方向、净空、平面距离和高差返回候选接点。surveyed 单独列出历史接点。候选需交给寻路器验证全程通行性。
 
+### 分区流式读取与多编辑者版本
+
+将上一节的 updated 作为 workspace/Origin。所有版本均为工作区下的独立目录，输出名必须尚未使用。前两条可以并行执行。
+
+```sh
+python tools/world.py workspace --revision examples/atlas_west.json --voxelier ./voxelier
+python tools/world.py workspace --revision examples/atlas_east.json --voxelier ./voxelier
+python tools/world.py workspace --revision examples/atlas_merge.json --voxelier ./voxelier
+python tools/world.py workspace --stream examples/atlas_stream.json
+python tools/world.py workspace --revision examples/atlas_restore.json --voxelier ./voxelier
+```
+
+- MCP 的 voxelier_stream 和 voxelier_revision 使用上述文件内的 JSON 作为参数。历史与差异查询分别使用 `{"source":"Union","query":{"action":"history"}}` 和 `{"source":"Union","query":{"action":"diff","against":"Origin"}}`。
+- 流式读取只打开清单和 steps 中点到的分区。capacity 限制驻留分区数量，budget 限制 VOX、索引和清单原始字节数，不含解释器等开销。每次请求有自己的 LRU 缓存，持续读取可在 Python 中复用 atlas_stream.Stream 并调用 load、release 和 stats。旧图集首次写入会补建索引指纹。
+- edit 使用 Atlas patch。merge 对比共同祖先及左右版本，按节点、资产、库归属、标签逐键合并。同键不同修改、删除与修改冲突，或合并后发生碰撞时，检查 published 和 conflicts。CLI 冲突退出码为 2。restore 从祖先创建新版本。保留所有父目录及外部源文件，避免手工修改快照。
+- `{"source":"Union","query":{"action":"seams","against":"Origin"}}` 直接读取 VOX 边界。检查道路四格净空及一级高差，河流检查同高水体相接，地形检查相接或一级台阶。丢失已有接触位置会阻止提交。只比较语义分类对应的边界接触，不证明整条路径可达或水流方向正确。
+- 活跃分区可按需读取。提交仍生成完整磁盘快照、全局校验模型、检查边界和导出整图。索引按几何、语义、道路邻格占用失效。合并报告的 changed 和 indexChanged 相对于最后一个复用来源，完整改动请查询 diff。
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

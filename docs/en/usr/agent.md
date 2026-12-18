@@ -158,6 +158,24 @@ Single-file limits still apply in ordinary mode. Atlas mode accepts 4096 assets 
 - voxelier_spatial accepts a source directory and query such as `{"area":[1152,768,128,128],"kind":"building","limit":20}`. Use offset to paginate. Results use actual XY occupancy and identify instances. Tags override generator metadata, ports, naming and shape heuristics. Set tags by asset to road, building, terrain, water, vegetation, cloud or prop.
 - Include a second rectangle to in query to rank facing road edges by clearance, distance and grade. Previous links appear separately under surveyed. Validate proposed corridors with a route planner.
 
+### Streaming and concurrent snapshots
+
+Use the preceding updated atlas as workspace/Origin. Versions are fresh named directories in the same workspace. The first two commands may run concurrently.
+
+```sh
+python tools/world.py workspace --revision examples/atlas_west.json --voxelier ./voxelier
+python tools/world.py workspace --revision examples/atlas_east.json --voxelier ./voxelier
+python tools/world.py workspace --revision examples/atlas_merge.json --voxelier ./voxelier
+python tools/world.py workspace --stream examples/atlas_stream.json
+python tools/world.py workspace --revision examples/atlas_restore.json --voxelier ./voxelier
+```
+
+- Send the same files as arguments to voxelier_stream and voxelier_revision. Query `{"source":"Union","query":{"action":"history"}}` or `{"source":"Union","query":{"action":"diff","against":"Origin"}}`.
+- Streaming opens the catalog plus requested pages. capacity bounds resident regions and budget bounds raw page, library and index bytes, excluding runtime overhead. Each request owns its LRU. Persist atlas_stream.Stream in Python for load, release and stats across calls. Legacy atlases populate index fingerprints on the first build.
+- edit takes an Atlas patch. merge compares source as common ancestor against left and right per node, asset, library membership and tag. Check published and conflicts for divergent edits, deletion versus change or spatial collisions. CLI conflicts exit with 2. restore publishes a new snapshot from an ancestor. Keep parent directories and external sources intact.
+- `{"source":"Union","query":{"action":"seams","against":"Origin"}}` reads VOX boundaries. Roads require four clear voxels and a step of at most one, rivers intersect at the same level, terrain touches or steps by one. Lost contacts block publication. This checks classified border contacts only. Test end-to-end routes and flow direction separately.
+- Publishing still validates the whole world, audits borders and writes complete snapshots including the GLB. Geometry, semantics and neighboring occupancy at roads invalidate index shards. Merge counters changed and indexChanged refer to the final reuse source. Use diff for overall changes.
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

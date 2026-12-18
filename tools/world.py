@@ -2,6 +2,7 @@
 
 import argparse
 import atlas
+import revisions
 import stitch
 import routing
 import streets
@@ -424,7 +425,18 @@ def validate(doc, placed, models, spatial=None):
         ):
             errors.append(dict(instance=name, reason="no vertical support"))
     if spatial is not None:
-        spatial.update(atlas.survey(doc, placed, models, contacts, occupancy))
+        spatial.update(
+            atlas.survey(
+                doc,
+                placed,
+                models,
+                contacts,
+                occupancy,
+                chunks,
+                spatial.pop("prior"),
+                spatial.pop("records"),
+            )
+        )
     need(instances, "empty world")
     return (
         dict(
@@ -568,7 +580,10 @@ def assemble(
                 models = dict(sorted(models.items()))
             if partition is not None:
                 atlas.scope(before, placed, models, partition.get("area"))
-            spatial = {} if segmented and not check else None
+            prior = reuse[-1] if isinstance(reuse, list) and reuse else reuse
+            spatial = (
+                dict(prior=prior, records=records) if segmented and not check else None
+            )
             report, chunks = validate(doc, placed, models, spatial)
             if landscape is not None:
                 nature.verify(landscape_report, placed, models, columns)
@@ -629,12 +644,21 @@ S = "string"
 O = "object"
 edit = dict(source=S, output=S)
 READ_ONLY = {
+    "voxelier_stream",
     "voxelier_spatial",
     "voxelier_tasks",
     "voxelier_compose",
     "voxelier_validate_world",
 }
 SPECS = {
+    "voxelier_stream": (
+        "Load ordered Atlas region keys via query.steps (capacity and budget in bytes), or query.action seams, history, diff. Set against for comparisons.",
+        schema(source=S, query=O),
+    ),
+    "voxelier_revision": (
+        "Publish a fresh Atlas snapshot. request.action edit uses patch, merge uses source as common base with left and right, restore uses version. Check published and conflicts.",
+        schema(source=S, output=S, request=O),
+    ),
     "voxelier_spatial": (
         "Query a built atlas directory by area [x,y,width,depth], kind and limit, or add to (second area) for road access candidates.",
         schema(source=S, query=O),
@@ -704,6 +728,12 @@ SPECS = {
 
 def execute(root, cli, name, args, notify=lambda *a: None):
     action = name.removeprefix("voxelier_")
+    if action == "stream":
+        return revisions.inspect(root, args["source"], args["query"])
+    if action == "revision":
+        return revisions.publish(
+            root, cli, args["source"], args["output"], args["request"], notify
+        )
     if action in ("atlas", "spatial"):
         src = args["source"]
         prior = None
@@ -838,11 +868,32 @@ if __name__ == "__main__":
     )
     p.add_argument("--atlas", type=Path, help="partition request JSON")
     p.add_argument("--spatial", type=Path, help="query JSON against an atlas directory")
+    p.add_argument(
+        "--stream",
+        type=Path,
+        help="Atlas read operation JSON; scene argument is the workspace",
+    )
+    p.add_argument(
+        "--revision",
+        type=Path,
+        help="Atlas revision JSON; scene argument is the workspace",
+    )
     p.add_argument("--target")
     p.add_argument("--plan", action="store_true")
     p.add_argument("--check", action="store_true")
     a = p.parse_args()
     try:
+        if a.stream or a.revision:
+            need(a.stream or a.voxelier, "provide --voxelier to build a revision")
+            args = json.loads((a.stream or a.revision).read_bytes())
+            result = execute(
+                a.scene.resolve(),
+                a.voxelier.resolve() if a.voxelier else None,
+                "voxelier_stream" if a.stream else "voxelier_revision",
+                args,
+            )
+            print(json.dumps(result))
+            sys.exit(0 if result.get("published", True) else 2)
         if a.spatial:
             print(json.dumps(atlas.query(a.scene, json.loads(a.spatial.read_bytes()))))
             sys.exit(0)
