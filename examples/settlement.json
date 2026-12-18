@@ -1,0 +1,33 @@
+{
+  "key": "ward",
+  "seed": 21,
+  "area": [
+    1024,
+    1024,
+    128,
+    128
+  ],
+  "expand": true,
+  "mountains": {
+    "height": 7,
+    "peaks": 3
+  },
+  "biomes": {
+    "base": "meadow",
+    "beachDepth": 4,
+    "evolution": {
+      "iterations": 3,
+      "catchment": 75,
+      "population": 60
+    }
+  },
+  "plants": {
+    "count": 45,
+    "species": [
+      "oak",
+      "birch",
+      "shrub",
+      "flowers"
+    ]
+  }
+}

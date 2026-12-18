@@ -501,6 +501,67 @@ def watershed():
     fails(lambda: run(catchment=1440), "no drainage")
 
 
+def exported_streets(dest, town):
+    """Walk the published VOX road surface from the quay, independent of planner state."""
+    manifest = json.loads((dest / "manifest.json").read_bytes())
+    raw = (dest / "world.vox").read_bytes()
+    node = manifest["instances"][town["nodes"]["streets"]]
+    target = sorted(manifest["assets"]).index(node["asset"])
+    pos, index = 20, 0
+    while pos < len(raw):
+        tag, size, _ = struct.unpack_from("<4sII", raw, pos)
+        pos += 12
+        if tag == b"XYZI":
+            if index == target:
+                a, b, c = node["at"]
+                tiles = {
+                    (x + a, y + b, z + c)
+                    for x, y, z, _ in struct.iter_unpack(
+                        "BBBB", raw[pos + 4 : pos + size]
+                    )
+                }
+                break
+            index += 1
+        pos += size
+    else:
+        raise AssertionError("street model missing")
+    pending = [
+        tuple(next(b["street"] for b in town["buildings"] if b["kind"] == "port"))
+    ]
+    seen = set()
+    while pending:
+        p = pending.pop()
+        if p in tiles and p not in seen:
+            seen.add(p)
+            x, y, z = p
+            pending.extend([(x - 1, y, z), (x + 1, y, z), (x, y - 1, z), (x, y + 1, z)])
+    assert len(seen) == 16 * len(town["roads"])
+    assert all(tuple(b["street"]) in seen for b in town["buildings"])
+    print("Published VOX reachable road voxels", len(seen))
+
+
+def settlement():
+    cfg = json.loads((repo / "examples/settlement.json").read_bytes())
+
+    def generate(n):
+        cfg["biomes"]["evolution"]["population"] = n
+        return w.nature.generate({}, cfg, w.ident)[1]["evolution"]["settlement"]
+
+    large = generate(60)
+    assert large == generate(60)
+    for town, n in ((large, 60), (generate(17), 17)):
+        kinds = [b["kind"] for b in town["buildings"]]
+        assert kinds.count("house") == (n + 4) // 5 and n <= town["capacity"] < n + 5
+        assert set(kinds) == {"house", "market", "farm", "gate", "port", "workshop"}
+        assert kinds.count("farm") == (n + 39) // 40
+        roads = {tuple(p) for p in town["roads"]}
+        for b in town["buildings"]:
+            x, y, z = b["street"]
+            assert (x // 4 * 4, y // 4 * 4, z) in roads
+    fails(lambda: generate(500), "no connected settlement")
+    fails(lambda: generate(0), "expected integer")
+
+
 def harbor(root):
     scene = root / "port.json"
     subprocess.run([sys.executable, repo / "examples/harbor.py", scene], check=True)
@@ -664,6 +725,33 @@ def harbor(root):
         assert final[site["instance"]]["at"] == site["at"]
     assert info["verified"] and info["mouths"] and info["basinCells"]
     print("Saltwind watershed", len(info["edges"]), info["layers"])
+    borough = root / "borough"
+    district = json.loads((repo / "examples/settlement.json").read_bytes())
+    built = w.assemble(
+        cli,
+        root,
+        json.loads((reach / "scene.json").read_bytes()),
+        borough,
+        reach,
+        landscape=district,
+    )
+    assert (
+        built["reused"] == result["assets"]
+        and not built["issues"]
+        and not built["overlaps"]
+    )
+    latest = readback(borough)["instances"]
+    assert all(latest[k] == v for k, v in final.items())
+    town = built["nature"]["evolution"]["settlement"]
+    exported_streets(borough, town)
+    assert town["gateClear"] and town["verifiedEntrances"] == 18 and town["bridges"]
+    assert all(k in latest for k in town["nodes"].values())
+    print(
+        "Saltwind settlement",
+        town["verifiedEntrances"],
+        len(town["roads"]),
+        town["bridges"],
+    )
     island, routes = root / "island.json", root / "routes.json"
     subprocess.run(
         [
@@ -718,5 +806,6 @@ with tempfile.TemporaryDirectory() as tmp:
     landscape(Path(tmp))
     habitat(Path(tmp))
     watershed()
+    settlement()
     if "--harbor" in sys.argv:
         harbor(Path(tmp))

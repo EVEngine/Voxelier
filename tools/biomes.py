@@ -1,6 +1,7 @@
 """Four-cell biome raster, shared rock strata and feature-specific material checks."""
 
 import evolution
+import settlement
 from collections import Counter, defaultdict
 from math import sin, cos
 from random import Random
@@ -350,9 +351,31 @@ def generate(req, heights, wet, summary, place, make, flora, integer):
         eco = summary["evolution"] = evolution.evolve(
             heights, types, water, reserve, opts, seed, integer
         )
-        eco["sites"] = evolution.settle(
-            heights, types, water, reserve, opts.get("sites", []), place, make, x0, y0
-        )
+        if "population" in opts:
+            require(not opts.get("sites"), "population replaces individual sites")
+            eco["settlement"] = settlement.plan(
+                heights,
+                types,
+                water,
+                reserve,
+                integer(opts["population"], 1, 500),
+                place,
+                make,
+                x0,
+                y0,
+            )
+        else:
+            eco["sites"] = evolution.settle(
+                heights,
+                types,
+                water,
+                reserve,
+                opts.get("sites", []),
+                place,
+                make,
+                x0,
+                y0,
+            )
         eco["edges"] = []
         for (i, j), (u, v) in eco.pop("channels"):
             z = heights[u, v]
@@ -595,6 +618,8 @@ def verify(report, placed, models, columns, eco=None):
                 and water[x, y] & mask == mask,
                 "broken drainage",
             )
+        if "settlement" in eco:
+            settlement.verify(eco["settlement"], placed, models, columns)
         eco["verified"] = True
     for lake in report["lakes"]:
         x, y, z = lake["center"]

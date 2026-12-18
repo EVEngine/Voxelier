@@ -118,6 +118,18 @@ MCP accepts the same landscape.biomes.evolution object. Use at least 32×32 voxe
 - Optional sites select port, town and farm in that priority order. Ports require the coast. Farms need nearby water and at least half meadow or forest. Unsuitable terrain fails generation. Small structures are placed without road connections.
 - See nature.evolution in report.json for sediment totals, drainage edges, layers and sites. Each site records world voxel coordinates (at), land rectangle, original height range (grade), waterDistance in cells and earthwork in summed absolute cell height changes.
 
+### Population-driven harbor districts
+
+```sh
+python tools/world.py reach/scene.json borough --nature examples/settlement.json --reuse reach --voxelier ./voxelier
+```
+
+In MCP set landscape.biomes.evolution.population (1–500) in place of sites. Each side must span 80–256 voxels. Allow five residents per house, four houses per block, one farm per 40 people and one workshop per 60, rounding up. Each plan also includes a quay, market and gate.
+
+The planner compares street offsets and shared elevations in the new area. It excludes flooded lots, favors forest and meadow for farmland and scores grading, crossings and proximity to market. Streets are four voxels wide with bridge decks over water. Land blocks measure 16×16 voxels. Insufficient land or asset budget fails generation. The district has its own roads without connections to previous streets.
+
+Read nature.evolution.settlement in report.json for blocks, buildings (door and street in world coordinates), roads (tile origins), bridges (water tiles), capacity, gateClear and verifiedEntrances. Civic structures share a model. Access ends at doorsteps. Interiors are solid.
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

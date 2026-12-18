@@ -120,6 +120,18 @@ python tools/world.py delta/scene.json reach --nature examples/evolution.json --
 - sites 可选 town、farm、port，依次优先为港口、聚落、农田寻找互不覆盖的地块。港口要求临海，农田要求近水且至少半数为草甸或森林。无合适地块时生成失败。示例放置小型建筑组，不自动接路。
 - report.json 中的 nature.evolution 包含泥沙收支、排水边 edges、各层数量和 sites。at 为世界体素坐标，land 为用地矩形，grade 为平整前高差，waterDistance 以格为单位，earthwork 为各格高度改变量绝对值之和。
 
+### 按人口规划港口街区
+
+```sh
+python tools/world.py reach/scene.json borough --nature examples/settlement.json --reuse reach --voxelier ./voxelier
+```
+
+在 MCP 的 landscape.biomes.evolution 中用 population（1–500）替代 sites。区域每边 80–256 体素。示例在人口 60 时按每户 5 人、每街区至多 4 户、每 40 人一块农田、每 60 人一间作坊向上取整，另建码头、市场和城门各一处。
+
+规划器在新地块内比较街网偏移和统一路面高度，避开淹水地块，优先选择草甸和森林耕作，权衡平整成本、跨水和市场距离。住宅等占据 16×16 体素地块。街道宽 4 体素，跨水时架桥。地形或资产预算不足会返回错误。不会改建或自动接入源场景的旧路。
+
+在 report.json 的 nature.evolution.settlement 下读取 blocks（用地）、buildings（每栋的 door 和 street 世界坐标）、roads（路面格原点）、bridges（跨水格数）、capacity、gateClear 和 verifiedEntrances。公共设施共享 civic 模型。入口验证到门前，建筑内部不可导航。
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

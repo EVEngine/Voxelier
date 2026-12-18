@@ -45,6 +45,7 @@ def evolve(h, types, water, reserve, cfg, seed, integer):
         "catchment",
         "blend",
         "sites",
+        "population",
     }:
         raise ValueError("invalid evolution options")
     rounds = integer(cfg.get("iterations", 4), 0, 20)
