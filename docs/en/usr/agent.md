@@ -361,3 +361,21 @@ Omit --output for a dry run. In the shared editor open Jolt · Batch drop, load 
 - Optional velocity uses cells per second, spin uses radians per second, mass uses kilograms, friction sets the friction coefficient and bounce sets restitution. Each voxel spans 0.2 m. Gravity is 9.81 m/s² along negative Z. Jolt advances at 120 Hz with static merged boxes and convex dynamic hulls. Water and clouds provide no support. Buoyancy is outside this model.
 - Leaving the local area, failing to sleep within 20 seconds or failing contact and stability checks prevents publication. Replay samples continuous poses at 10 Hz plus the final step. Each pose contains XYZ and quaternion XYZW. Baking resamples RGB voxels into individual prefabs with orientation applied. See phase for quarter-cell sampling shifts and adjustment for integer offsets up to two cells per axis. Source anchors and special materials are not transferred.
 - With the MCP SDK, Playwright and Edge installed, run python tests/editor_e2e.py build/Release/voxelier.exe workspace --rigid for the shared workflow and independent edit regression.
+
+### Procedural physics scenes
+
+Start from a complete Saltwind Origin. The first command places a standalone guild house in a new snapshot. Skip it if GuildQuay is already present.
+
+```powershell
+python tools/world.py workspace --revision examples/quay_house.json --voxelier build/Release/voxelier.exe
+python tools/dynamics.py workspace GuildQuay examples/harbor_effects.json --voxelier build/Release/voxelier.exe --output After --trace trace.json
+python tools/rigid_replay.py workspace GuildQuay trace.json examples/effects_camera.json frames --voxelier build/Release/voxelier.exe
+```
+
+Open GuildQuay and load harbor_effects.json in the Jolt panel. For MCP pass the JSON object as batch with simulate. Use action effect with current seq and id House, Freight, Timber or Stones to inspect a group. Omit id for the overview. Review placement.removed and group members before confirm or cancel.
+
+- Specify either effects or bodies. All groups share the same Jolt simulation and the 64-body limit. Supply area and library as above. The seed and group id determine release variations. Instance names use the group id, underscore and index.
+- rubble pours two streams of stones, cargo drops stacked rows and logs scatters spinning timber. Each group takes id, kind, asset, integer release at and count. Strength scales initial velocities and must be positive and at most 3.
+- collapse replaces a standalone target with pieces in the new snapshot. Pass asset and at instead to instantiate a temporary building. The chunk limit defaults to 12 voxels per axis. Lower fragments receive a stronger outward velocity. The final top must fall by at least 15% of the initial height. This is pre-fractured rigid geometry without stress or material failure analysis.
+- attempts defaults to 1 and accepts up to 8. Sleep timeout, boundary escape, unstable baking or insufficient collapse can trigger a retry with the next seed. Inspect placement.seed and retries. Four cells above road boundary treads remain clear. Publication still audits all seams. Replay against the source snapshot.
+- With Origin and GuildQuay available run python tests/editor_e2e.py build/Release/voxelier.exe workspace --effects to test group previews, publication and an independent timber edit.

@@ -1,0 +1,26 @@
+{
+  "source": "Origin",
+  "output": "GuildQuay",
+  "request": {
+    "action": "edit",
+    "author": "Builder",
+    "patch": {
+      "area": [
+        528,
+        514,
+        19,
+        19
+      ],
+      "put": {
+        "QuayHouse": {
+          "asset": "guildHouse0",
+          "at": [
+            528,
+            514,
+            7
+          ]
+        }
+      }
+    }
+  }
+}

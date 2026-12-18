@@ -18,8 +18,23 @@ from world_formats import vox_scene
 
 def replay(scene, trace, cam, cli, out):
     frames = trace["frames"]
-    bodies = trace["batch"]["bodies"]
-    sources = {item["asset"]: model(scene, item["asset"]) for item in bodies}
+    batch = trace["batch"]
+    if "effects" in batch:
+        from effects import expand
+
+        bodies, sources, removed = expand(
+            scene, dict(batch, seed=trace["report"]["seed"]), model
+        )
+    else:
+        bodies, sources, removed = batch["bodies"], {}, []
+    for item in bodies:
+        asset = item["asset"]
+        if asset not in sources:
+            sources[asset] = model(scene, asset)
+    require(
+        [i["id"] for i in bodies] == trace["report"]["order"],
+        "trace does not match the batch",
+    )
     catalog = json.loads(atlas.readfile(scene.folder / "atlas.json"))
     height = catalog["size"][2]
     out.mkdir(parents=True, exist_ok=False)
@@ -35,6 +50,22 @@ def replay(scene, trace, cam, cli, out):
             require(region.resolve() == region, "invalid region")
             dest = folder / "regions" / tile
             dest.mkdir(parents=True)
+            if removed:
+                # Rebuild only affected pages, omitting the intact building.
+                data = atlas.readfile(region / "spatial.json")
+                require(atlas.sha(data) == record["indexHash"], "invalid spatial index")
+                entries = json.loads(data)
+                if any(n in entries for n in removed):
+                    record["pages"] = []
+                    x, y, _ = record["origin"]
+                    for name in sorted(set(entries) - set(removed)):
+                        node = scene.nodes[name]
+                        key = node["asset"]
+                        part, pos = atlas.fragment(model(scene, key), node, x, y)
+                        blob = vox_scene({key: part}, {name: pos}, [128, 128, height])
+                        (dest / f"{len(record['pages'])}.vox").write_bytes(blob)
+                        record["pages"].append(dict(sha256=atlas.sha(blob)))
+                    continue
             for i, page in enumerate(record["pages"]):
                 path = region / f"{i}.vox"
                 require(not path.is_symlink() and path.is_file(), "invalid page")

@@ -29,6 +29,7 @@ if(BUILD_TESTING)
         "$<TARGET_FILE:voxelier>")
     add_test(NAME atlas_stream COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/stream_test.py"
         "$<TARGET_FILE:voxelier>")
+    add_test(NAME scene_effects COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/effects_test.py")
     add_test(NAME gravity_placement COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/placement_test.py")
     add_test(NAME project_workflow COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/project.py"
         "$<TARGET_FILE:voxelier>")

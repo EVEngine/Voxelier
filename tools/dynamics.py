@@ -60,7 +60,7 @@ def boxes(grid):
     ]
 
 
-def terrain(sc, region):
+def terrain(sc, region, removed=(), clearance=None):
     l, b, r, t = region
     tiles = json.loads(atlas.readfile(sc.folder / "atlas.json"))["regions"]
     index = {}
@@ -80,6 +80,8 @@ def terrain(sc, region):
     grid = {}
     fluids = {}
     for name, entry in sorted(index.items()):
+        if name in removed:
+            continue
         x, y, _, u, v, _ = entry["bounds"]
         if x >= r or y >= t or u <= l or v <= b:
             continue
@@ -93,6 +95,17 @@ def terrain(sc, region):
             xy = (ox + i, oy + j)
             if l <= xy[0] < r and b <= xy[1] < t:
                 dest[xy] = dest.get(xy, 0) | (bits << oz)
+                if (
+                    clearance is not None
+                    and entry["kind"] == "road"
+                    and any(v % 128 in (0, 127) for v in xy)
+                ):
+                    # Protect the four cells over every exposed boundary tread.
+                    exposed = bits & ~(bits >> 1)
+                    mask = 0
+                    for dz in range(1, 5):
+                        mask |= exposed << (oz + dz)
+                    clearance[xy] = clearance.get(xy, 0) | mask
     return grid, fluids
 
 
@@ -185,21 +198,54 @@ def fit(origin, cols, occupied, blocked, region, height):
     return None
 
 
+class Unsettled(ValueError):
+    """A different release seed may yield a bakeable configuration."""
+
+
 def simulate(sc, cli, batch):
+    attempts = batch.get("attempts", 1)
+    require(
+        type(attempts) == int
+        and 1 <= attempts <= 8
+        and ("effects" in batch or attempts == 1),
+        "expected 1..8 effect attempts",
+    )
+    failures = []
+    for i in range(attempts):
+        try:
+            candidate = batch if not i else dict(batch, seed=batch.get("seed", 0) + i)
+            report, patch, frames = solve(sc, cli, candidate)
+            if "effects" in batch:
+                report["retries"] = failures
+            return report, patch, frames
+        except Unsettled as exc:
+            failures.append(str(exc))
+    raise ValueError("No stable layout: " + "; ".join(failures))
+
+
+def solve(sc, cli, batch):
     region = atlas.region(batch["area"])
     l, b, r, t = region
     require(
         r - l <= 128 and t - b <= 128 and r <= sc.size[0] and t <= sc.size[1],
         "expected local area up to 128 x 128",
     )
-    specs = batch["bodies"]
+    models = {}
+    removed = []
+    if "effects" in batch:
+        from effects import expand
+
+        require("bodies" not in batch, "choose bodies or effects")
+        specs, models, removed = expand(sc, batch, model)
+    else:
+        specs = batch["bodies"]
     require(isinstance(specs, list) and 1 <= len(specs) <= 64, "expected 1..64 bodies")
     prefix = world.ident(batch["library"])
-    grid, blocked = terrain(sc, region)
+    clearance = {} if "effects" in batch else None
+    grid, blocked = terrain(sc, region, removed, clearance)
     static = boxes(grid)
     static.append([[(l + r) / 2, (b + t) / 2, -0.5], [r - l, t - b, 1]])
     bodies = []
-    models = {}
     names = set()
     bounds = []
     for item in specs:
@@ -207,7 +253,7 @@ def simulate(sc, cli, batch):
         require(name not in names and name not in sc.nodes, "duplicate body id")
         names.add(name)
         asset = world.ident(item["asset"])
-        require(asset in sc.models, "unknown asset " + asset)
+        require(asset in sc.models or asset in models, "unknown asset " + asset)
         if asset not in models:
             models[asset] = model(sc, asset)
         m = models[asset]
@@ -257,6 +303,8 @@ def simulate(sc, cli, batch):
         capture_output=True,
         timeout=60,
     )
+    if proc.returncode and b"did not sleep" in proc.stderr:
+        raise Unsettled("bodies still moving")
     require(
         proc.returncode == 0,
         proc.stderr.decode(errors="replace")[-500:] or "Jolt failed",
@@ -264,20 +312,22 @@ def simulate(sc, cli, batch):
     run = json.loads(proc.stdout)
     frames = run.pop("frames")
     poses = frames[-1]["poses"]
+    for xy, mask in (clearance or {}).items():
+        blocked[xy] = blocked.get(xy, 0) | mask
     ready = []
     for i, item in enumerate(specs):
         m = models[item["asset"]]
         radius = math.hypot(*m["size"]) / 2
         x, y, z, ex, ey, ez = run["pathBounds"][i]
-        require(
+        if not (
             l + radius <= x
             and ex <= r - radius
             and b + radius <= y
             and ey <= t - radius
             and z >= -0.1
-            and ez <= sc.size[2],
-            "trajectory leaves local terrain, enlarge area",
-        )
+            and ez <= sc.size[2]
+        ):
+            raise Unsettled("trajectory leaves local terrain, enlarge area")
         origin, cols, recipe = raster(m, poses[i])
         ready.append((origin[2], i, origin, cols, recipe))
     assets = {}
@@ -311,7 +361,8 @@ def simulate(sc, cli, batch):
                 options.append((error, solution, phase, recipe))
                 if not error:
                     break
-        require(options, "no stable bake within grid tolerance for " + name)
+        if not options:
+            raise Unsettled("no stable bake within grid tolerance for " + name)
         _, (at, delta, contacts, margin, masks), phase, recipe = min(
             options, key=lambda x: x[0]
         )
@@ -341,7 +392,19 @@ def simulate(sc, cli, batch):
         staticBoxes=len(static),
         seconds=run["ticks"] / run["hz"],
     )
-    return run, dict(area=batch["area"], libraries={prefix: assets}, put=put), frames
+    if "effects" in batch:
+        from effects import summary
+
+        try:
+            run["effects"] = summary(batch, specs, models, put, assets, results)
+        except ValueError as exc:
+            raise Unsettled(str(exc)) from exc
+        run["seed"] = batch.get("seed", 0)
+        run["removed"] = removed
+    patch = dict(area=batch["area"], libraries={prefix: assets}, put=put)
+    if removed:
+        patch["remove"] = removed
+    return run, patch, frames
 
 
 if __name__ == "__main__":

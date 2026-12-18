@@ -7,7 +7,10 @@ from mcp.client.stdio import stdio_client
 async def main():
     out = Path(sys.argv[2]).resolve()
     with tempfile.TemporaryDirectory() as tmp:
+        source = "GuildQuay" if "--effects" in sys.argv else "Origin"
         shutil.copytree(out / "Origin", Path(tmp) / "Origin")
+        if source != "Origin":
+            shutil.copytree(out / source, Path(tmp) / source)
         params = StdioServerParameters(
             **json.loads(
                 subprocess.check_output(
@@ -38,7 +41,7 @@ async def main():
                     assert len(result.content) == 4
                 return result.structuredContent
 
-            s = await call("open", source="Origin")
+            s = await call("open", source=source)
             async with async_playwright() as pw:
                 browser = await pw.chromium.launch(channel="msedge")
                 page = await browser.new_page(viewport=dict(width=1540, height=830))
@@ -64,6 +67,65 @@ async def main():
                     await page.screenshot(path=out / (name + ".png"))
                     print(name, await page.locator("#source").inner_text(), flush=True)
 
+                if "--effects" in sys.argv:
+                    batch = json.loads(
+                        Path("examples/harbor_effects.json").read_bytes()
+                    )
+                    s = await call(
+                        "simulate", seq=s["seq"], batch=batch, output="After"
+                    )
+                    p = s["placement"]
+                    assert p["removed"] == ["QuayHouse"] and len(p["bodies"]) == 31
+                    assert len(p["effects"]) == 4 and p["dynamicContacts"] > 0
+                    assert all(o["margin"] > 0 for o in p["bodies"])
+                    assert not (Path(tmp) / "After").exists()
+                    await until("!!state.placement")
+                    await shot("EffectsPreview")
+                    await page.locator("#effects button").nth(3).click()
+                    await ready()
+                    s = await call("state")
+                    assert s["camera"]["target"][0] > 555
+                    await shot("EffectsCargo")
+                    for group in ("Stones", "House", "Timber"):
+                        s = await call("effect", seq=s["seq"], id=group)
+                        await until("state.seq==" + str(s["seq"]))
+                        await shot("Effects" + group)
+                    await page.click("#confirm")
+                    await until("state.source==='After'")
+                    sys.path.insert(0, str(Path("tools").resolve()))
+                    from editor import Scene
+                    import placement
+
+                    scene = Scene(Path(tmp), "After")
+                    assert (
+                        "QuayHouse" not in scene.nodes
+                        and "QuayHouse" in Scene(Path(tmp), source).nodes
+                    )
+                    assert (
+                        json.loads((scene.folder / "seams.json").read_bytes())["lost"]
+                        == 0
+                    )
+                    for item in p["bodies"]:
+                        assert (
+                            placement.plan(scene, item["id"], item["at"])[0]["fall"]
+                            == 0
+                        )
+                    s = await call("state")
+                    s = await call("locate", seq=s["seq"], id="Timber_2")
+                    s = await call(
+                        "move",
+                        seq=s["seq"],
+                        id="Timber_2",
+                        at=[542, 547, 7],
+                        output="Reposition",
+                    )
+                    assert s["source"] == "Reposition"
+                    updated = Scene(Path(tmp), "Reposition")
+                    assert [
+                        n for n in scene.nodes if scene.nodes[n] != updated.nodes[n]
+                    ] == ["Timber_2"]
+                    await browser.close()
+                    return
                 if "--rigid" in sys.argv:
                     batch = json.loads(Path("examples/rigid_harbor.json").read_bytes())
                     s = await call(

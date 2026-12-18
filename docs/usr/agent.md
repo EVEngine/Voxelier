@@ -365,3 +365,21 @@ python tools/rigid_replay.py workspace Origin trace.json examples/rigid_camera.j
 - velocity 为格每秒，spin 为弧度每秒，mass 为千克，friction 为摩擦系数，bounce 为恢复系数。每格对应 0.2 米，世界负 Z 方向重力为 9.81 米每二次方秒。每秒求解 120 步。局部静态体素合并成盒，投放体采用凸包。云、水不提供支撑，没有浮力模拟。
 - 超出局部范围、20 秒仍未休眠、无法消除穿插或重心不稳定会拒绝烘焙。连续姿态以 10 Hz 采样并补录最后一帧，每个姿态依次为 XYZ 和四元数 XYZW。回放使用原始姿态。烘焙按最终朝向重新采样 RGB 体素，保留独立实例。phase 记录四分之一格的采样偏移，adjustment 记录各轴最多两格的位置修正。原资产的锚点和特殊材质不会自动转移。
 - 安装 MCP SDK、Playwright 和 Edge 后，可运行 python tests/editor_e2e.py build/Release/voxelier.exe workspace --rigid 验证人机协作、堆叠与单独编辑。
+
+### 程序化物理场景
+
+从包含完整资源的 Saltwind Origin 创建一个独立的行会住宅，再在新版本里模拟坍塌。已含 GuildQuay 的演示包可跳过第一行。
+
+```powershell
+python tools/world.py workspace --revision examples/quay_house.json --voxelier build/Release/voxelier.exe
+python tools/dynamics.py workspace GuildQuay examples/harbor_effects.json --voxelier build/Release/voxelier.exe --output After --trace trace.json
+python tools/rigid_replay.py workspace GuildQuay trace.json examples/effects_camera.json frames --voxelier build/Release/voxelier.exe
+```
+
+编辑器打开 GuildQuay，展开 Jolt 面板并选择 harbor_effects.json。MCP 沿用 simulate，batch 传入该文件的 JSON 内容。携带最新 seq 调用 effect，id 取 House、Freight、Timber 或 Stones，不传 id 回到总览。确认前检查 placement.removed 和每组成员。confirm 发布，cancel 丢弃。
+
+- effects 与 bodies 二选一。area、library 和 Jolt 限制沿用批量摆放。所有组一起求解，合计最多 64 个刚体。seed 和组 id 决定初始扰动，实例名为组名加下划线和序号。
+- rubble 以两列倾倒碎石，cargo 分层释放货箱，logs 分行散布并旋转落木。每组指定 id、kind、asset、整数释放坐标 at 和 count。strength 调整速度和角速度，范围为大于零且不超过 3。
+- collapse 可以通过 target 指向独立实例，在新版本中将其替换为碎块。也可以提供 asset 和 at 临时生成一栋建筑再拆分。chunk 为切块最大边长，默认 12 格。按网格切块后向下层施加更强的向外初速度。根据最终最高点检查高度是否至少降低 15%。该模型没有计算材料断裂或梁柱受力。
+- attempts 为 1 到 8，默认 1。休眠超时、越界、无稳定落点或坍塌高度不达标时递增种子重试。查看 placement.seed 和 retries。道路接缝上方预留四格净空，最终发布仍需通过独立接缝审计。回放必须以模拟前的版本为背景。
+- 在已有 Origin 和 GuildQuay 的工作区，用 python tests/editor_e2e.py build/Release/voxelier.exe workspace --effects 测试四组预览、发布与单独移动落木。

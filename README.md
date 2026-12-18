@@ -183,3 +183,7 @@ Run `python tools/editor.py workspace Origin --voxelier build/Release/voxelier.e
 ### Jolt batch placement
 
 Use [Saltwind’s batch](examples/rigid_harbor.json) to simulate falling cargo and boulders, inspect three views and bake resting poses as individually editable voxel assets. See the [physics guide](docs/en/usr/agent.md#jolt-batch-placement).
+
+### Procedural scene effects
+
+Combine [building collapse, rubble, cargo and timber](examples/harbor_effects.json) in one seeded Jolt simulation. Follow the [Saltwind walkthrough](docs/en/usr/agent.md#procedural-physics-scenes) to inspect, publish and replay the result.

@@ -259,13 +259,7 @@ class Session:
         self.parent = result["revision"]["parents"][self.scene.name]
         box = draft.boxes[report["id"]]
         if "bodies" in report:
-            for item in report["bodies"]:
-                box = union(box, draft.boxes[item["id"]])
-            target = [(a + b) / 2 for a, b in zip(*corners(box))]
-            size = max(b - a for a, b in zip(*corners(box)))
-            x, y, z = target
-            self.side_offset = [size * 1.4, 0, size * 0.88]
-            self.cam = camera([x + size * 0.4, y - size * 0.95, z + size * 1.1], target)
+            self.focus_effect(None)
             return
         self.focus(box)
         # Nearby buildings can hide a low object from the fixed east camera.
@@ -296,6 +290,20 @@ class Session:
             ],
             target,
         )
+
+    def focus_effect(self, key):
+        require(self.preview and "bodies" in self.report, "no pending batch")
+        groups = {g["id"]: g["members"] for g in self.report.get("effects", [])}
+        require(key is None or key in groups, "unknown effect")
+        names = self.report["order"] if key is None else groups[key]
+        box = self.preview.boxes[names[0]]
+        for name in names[1:]:
+            box = union(box, self.preview.boxes[name])
+        target = [(a + b) / 2 for a, b in zip(*corners(box))]
+        size = max(b - a for a, b in zip(*corners(box)))
+        x, y, z = target
+        self.side_offset = [size * 1.4, 0, size * 0.88]
+        self.cam = camera([x + size * 0.4, y - size * 0.95, z + size * 1.1], target)
 
     def confirm(self):
         require(self.preview, "no drop to publish")
@@ -349,10 +357,9 @@ class Session:
             if key not in self.views:
                 self.views[key] = View(sc.folder.parent, self.cli)
             q = dict(cam, atlas=sc.name)
-            if self.preview and "bodies" in self.report:
-                pass
-            elif self.preview:
-                q["selection"] = corners(sc.boxes[self.report["id"]])
+            if self.preview:
+                if "bodies" not in self.report:
+                    q["selection"] = corners(sc.boxes[self.report["id"]])
             elif self.selected:
                 q["selection"] = corners(sc.boxes[self.selected])
             if self.edited and not self.preview:
@@ -430,11 +437,13 @@ class Session:
             if op not in ("open", "frames"):
                 require(q.get("seq") == self.seq, "stale view, refresh before editing")
                 require(
-                    not self.preview or op in ("camera", "confirm", "cancel"),
+                    not self.preview or op in ("camera", "confirm", "cancel", "effect"),
                     "confirm or cancel the pending drop first",
                 )
                 if op in ("drop", "simulate"):
                     self.drop(q, actor)
+                elif op == "effect":
+                    self.focus_effect(q.get("id"))
                 elif op == "confirm":
                     self.confirm()
                 elif op == "cancel":
