@@ -540,6 +540,54 @@ def exported_streets(dest, town):
     print("Published VOX reachable road voxels", len(seen))
 
 
+def exported_corridor(dest):
+    raw = (dest / "world.vox").read_bytes()
+    m = json.loads((dest / "manifest.json").read_bytes())
+    report = json.loads((dest / "report.json").read_bytes())["nature"]["urban"]
+    models = []
+    pos = 20
+    while pos < len(raw):
+        tag, size, _ = struct.unpack_from("<4sII", raw, pos)
+        if tag == b"XYZI":
+            models.append(memoryview(raw)[pos + 16 : pos + 12 + size])
+        pos += 12 + size
+    by_key = dict(zip(sorted(m["assets"]), models))
+    surface = set()
+    for name in report["assets"][:2] + ["heights_22", "ward_item0"]:
+        node = m["instances"][name]
+        assert node["turns"] == 0
+        a, b, c = node["at"]
+        for i, j, k, _ in struct.iter_unpack("BBBB", by_key[node["asset"]]):
+            surface.add((a + i, b + j, c + k))
+    roads = {
+        (x + i, y + j, z)
+        for x, y, z in report["roads"]
+        for i in range(4)
+        for j in range(4)
+    }
+    assert roads <= surface
+    lo = min(y for x, y, z in roads)
+    hi = max(y for x, y, z in roads)
+    a, b = report["links"]
+    allowed = roads | {tuple(a), tuple(b)}
+    for x, y, z in surface:
+        if a[1] < y < b[1] and not lo <= y <= hi and (x, y, z + 1) not in surface:
+            allowed.add((x, y, z))
+    assert allowed <= surface
+    seen = set()
+    todo = [tuple(a)]
+    while todo:
+        x, y, z = p = todo.pop()
+        if p in seen or p not in allowed:
+            continue
+        seen.add(p)
+        for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            todo.extend((x + dx, y + dy, z + dz) for dz in (-1, 0, 1))
+    assert tuple(b) in seen and roads <= seen
+    assert all(tuple(lot["street"]) in seen for lot in report["buildings"])
+    print("Published corridor", len(seen), len(report["buildings"]))
+
+
 def settlement():
     cfg = json.loads((repo / "examples/settlement.json").read_bytes())
 
@@ -752,6 +800,37 @@ def harbor(root):
         len(town["roads"]),
         town["bridges"],
     )
+    before = latest
+    src = borough
+    old = []
+    for request, pop in [("urban", 65), ("growth", 100)]:
+        cfg = json.loads((repo / f"examples/{request}.json").read_bytes())
+        district_dest = root / request
+        district_doc = json.loads((src / "scene.json").read_bytes())
+        built = w.assemble(cli, root, district_doc, district_dest, src, landscape=cfg)
+        assert not built["issues"] and not built["overlaps"]
+        info = built["nature"]["urban"]
+        assert info["population"] == pop and info["retained"] == len(old)
+        assert (
+            len(info["buildings"]) == pop // 5 and info["buildings"][: len(old)] == old
+        )
+        assert {"river", "shore", "hillside"} <= {x["zone"] for x in info["buildings"]}
+        assert len(set(x["facing"] for x in info["buildings"])) >= 3
+        assert info["towers"] == 8 and len(info["gates"]) == 2
+        latest = readback(district_dest)["instances"]
+        assert all(latest[k] == v for k, v in before.items())
+        exported_corridor(district_dest)
+        if old:
+            assert built["compiled"] == 1
+            fails(
+                lambda: w.nature.generate(
+                    district_doc,
+                    dict(cfg, urban=dict(cfg["urban"], population=30)),
+                    w.ident,
+                ),
+                "increase population",
+            )
+        src, before, old = district_dest, latest, info["buildings"]
     island, routes = root / "island.json", root / "routes.json"
     subprocess.run(
         [

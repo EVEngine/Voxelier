@@ -130,6 +130,19 @@ The planner compares street offsets and shared elevations in the new area. It ex
 
 Read nature.evolution.settlement in report.json for blocks, buildings (door and street in world coordinates), roads (tile origins), bridges (water tiles), capacity, gateClear and verifiedEntrances. Civic structures share a model. Access ends at doorsteps. Interiors are solid.
 
+### Fortified river district and incremental growth
+
+```sh
+python tools/world.py borough/scene.json rivergate --nature examples/urban.json --reuse borough --voxelier ./voxelier
+python tools/world.py rivergate/scene.json ramparts --nature examples/growth.json --reuse rivergate --voxelier ./voxelier
+```
+
+For voxelier_nature use each example as landscape and the previous scene as source with a fresh output. Use urban separately from other landscape modes. Saltwind reuses 64×64 sea tiles. Omit sea for scenes without those assets.
+
+- Use a 104×104 voxel area. Supply urban.links as two existing road surface points [x,y,z] in ascending world Y, south and north of the area. Leave clear approaches, with offsets of 4–152 and 4–250 voxels respectively. The planner checks surface contact, conflicts, clearance and connectivity with unit steps.
+- A seed generates terrain profiles unless supplied as 26 integers each. coast and ridge specify X by Y (1–3 and 18–20), river specifies Y by X (10–14). Adjacent values differ by at most one. Each cell spans four voxels. Roads and land share these profiles. Arbitrary existing terrain is not sampled.
+- population covers only the new district at five residents per house. Keep the key, survey, links and scene.json boroughs metadata to append homes on reserved land inside the walls. Lack of frontage or model budget fails the build. See nature.urban for lot, facing, street, gates, roads, retained and reachable. Houses have solid interiors.
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

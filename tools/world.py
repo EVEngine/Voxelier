@@ -593,7 +593,7 @@ edit = dict(source=S, output=S)
 READ_ONLY = {"voxelier_tasks", "voxelier_compose", "voxelier_validate_world"}
 SPECS = {
     "voxelier_nature": (
-        "Generate seeded mountains, river, plants, clouds and biomes with lakes, waterfalls and caves. Pass area [x,y,width,depth] and layer objects under landscape. Set biomes.evolution with iterations, catchment, blend and sites [town, farm, port] for automatic drainage and placement. Use population instead of sites to plan a connected settlement on an 80..256 voxel area. Optional source scene.",
+        "Generate seeded mountains, river, plants, clouds and biomes with lakes, waterfalls and caves. Pass area [x,y,width,depth] and layer objects under landscape. Set biomes.evolution with iterations, catchment, blend and sites [town, farm, port] for automatic drainage and placement. Use population instead of sites to plan a connected settlement on an 80..256 voxel area. For a fortified river district use landscape.urban with population and two surveyed links, a 104x104 area and a source scene. Increase population with the same key to grow.",
         dict(schema(output=S, landscape=O, source=S), required=["output", "landscape"]),
     ),
     "voxelier_network": (

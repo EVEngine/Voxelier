@@ -132,6 +132,19 @@ python tools/world.py reach/scene.json borough --nature examples/settlement.json
 
 在 report.json 的 nature.evolution.settlement 下读取 blocks（用地）、buildings（每栋的 door 和 street 世界坐标）、roads（路面格原点）、bridges（跨水格数）、capacity、gateClear 和 verifiedEntrances。公共设施共享 civic 模型。入口验证到门前，建筑内部不可导航。
 
+### 河湾城防与增量扩建
+
+```sh
+python tools/world.py borough/scene.json rivergate --nature examples/urban.json --reuse borough --voxelier ./voxelier
+python tools/world.py rivergate/scene.json ramparts --nature examples/growth.json --reuse rivergate --voxelier ./voxelier
+```
+
+MCP 使用 voxelier_nature，第一轮以 borough 的场景为 source，第二轮用第一轮的输出为 source。两轮都将对应示例作为 landscape，使用新的 output。urban 是独立模式。示例中的海面复用 Saltwind 已有的 64×64 水面模型。其他场景可以省略 sea。
+
+- 规划单元固定为 104×104 体素。urban.links 是按世界 Y 递增的两个已有路面坐标 [x,y,z]，分别在区域南北侧。预留无障碍桥位，起点到区域边界 4–152 格，终点到区域边界 4–250 格。检查路面存在、冲突、净空和一级台阶连通性。接点由调用方指定。
+- 用 seed 生成地形，或提供 26 个整数的断面序列。coast 和 ridge 分别按 Y 指定海岸、山脊的 X 格（1–3、18–20），river 按 X 指定河流的 Y 格（10–14），相邻值最多相差 1。每格 4 体素。地形与道路共享断面，不能直接读取任意已有山地。
+- population 仅指新城区人口，每户 5 人。保持 key、区域、断面和接点不变，提高人口可在原住宅模型末尾追加建筑。保留 scene.json 内的 boroughs。用地或模型预算不足时会失败。报告 nature.urban 包含 lot、facing、street、gates、roads、retained 和 reachable。当前扩建使用城墙内预留地，住宅内部不可通行。
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

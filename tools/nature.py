@@ -1,6 +1,7 @@
 """Seeded landscape recipes. Each layer has an independent random stream."""
 
 import biomes
+import urban
 from collections import Counter, defaultdict
 from math import sin, sqrt
 from random import Random
@@ -108,6 +109,8 @@ def flora(kind, variant):
 
 
 def generate(doc, req, ident, existing=None):
+    if "urban" in req:
+        return urban.build(doc, req, ident, recipe, integer)
     name = ident(req.get("key", "wild"))
     seed = integer(req.get("seed", 0), 0, 2**32 - 1)
     x0, y0, w, d = req["area"]
@@ -507,6 +510,9 @@ def generate(doc, req, ident, existing=None):
 
 
 def verify(summary, placed, models, columns):
+    if "urban" in summary:
+        urban.verify(summary["urban"], placed, models, columns)
+        return
     if "biomes" in summary:
         biomes.verify(
             summary["biomes"], placed, models, columns, summary.get("evolution")
