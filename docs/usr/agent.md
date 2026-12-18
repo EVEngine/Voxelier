@@ -95,6 +95,18 @@ MCP 调用 voxelier_nature，传入 landscape 和新的 output JSON。省略 sou
 
 地形宽深应为 4 的倍数，每边 16 到 768 格，总面积不超过 262144 格，仍需满足场景资产库限制。调整种植数量不会改变山形和河道，可用 --reuse 复用未变资产。
 
+### 生物群系与水体
+
+`voxelier_nature` 的 `landscape.biomes` 与 CLI 使用同一个配置。沿用上一步生成的 reserve 即可扩展港口。
+
+```sh
+python tools/world.py reserve/scene.json delta --nature examples/biomes.json --reuse reserve --voxelier ./voxelier
+```
+
+- `base: "auto"` 根据海拔、温度 temperature 和湿度 moisture（均以 0–100 设置气候）划分群系。也可以指定 forest、meadow、alpine、desert、swamp 或 beach，用 zones 的 kind、center、radius 指定椭圆区域。beachDepth 控制低 Y 边的沙滩宽度。
+- 相对 area 原点，水平位置、半径、洞长和沙滩宽度以 4×4 体素格计。lakes 的 level 为水位，fall 为瀑布落差。caves 从 entrance 向正 Y 延伸 length 格，clearance 控制净高。垂直单位为体素。湖泊与洞穴需要留出边界和互不重叠的空间。水体是静态几何。
+- 设置 plants.count 开启散布。biomes.density 按群系设置候选点通过率（0–100），species 可缩小各群系的资源列表，例如 `{"desert":["cactus","megalith"]}`。间距和地形会限制实际数量。查看 report.json 的 nature.plants 和 nature.biomes 获取实际放置数、覆盖格数、水体连通和洞穴检查结果。
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

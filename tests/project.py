@@ -131,6 +131,8 @@ async def sdk(root):
             mountains=dict(height=20),river=dict(drop=6),plants=dict(count=8),clouds=dict(count=1)))
         assert valley["nature"]["river"]["connectedColumns"]==768
         assert not (await world_call("validate_world",source="valley.json"))["issues"]
+        oasis=await world_call("nature",output="oasis.json",landscape=dict(area=[0,0,64,64],biomes=dict(base="desert"),plants=dict(count=5)))
+        assert oasis["nature"]["biomes"]["coverage"]["desert"]
         print("All fourteen world SDK tools passed")
         reply=await c.call_tool("voxelier_batch",demo,progress_callback=progress)
         assert not reply.isError, reply

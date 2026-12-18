@@ -1,0 +1,87 @@
+{
+  "key": "haven",
+  "seed": 134,
+  "expand": true,
+  "area": [
+    640,
+    1024,
+    224,
+    160
+  ],
+  "mountains": {
+    "height": 28,
+    "peaks": 4,
+    "snow": 65
+  },
+  "biomes": {
+    "base": "forest",
+    "beachDepth": 4,
+    "zones": [
+      {
+        "kind": "desert",
+        "center": [
+          53,
+          27
+        ],
+        "radius": [
+          14,
+          26
+        ]
+      },
+      {
+        "kind": "swamp",
+        "center": [
+          32,
+          10
+        ],
+        "radius": [
+          12,
+          7
+        ]
+      },
+      {
+        "kind": "meadow",
+        "center": [
+          14,
+          6
+        ],
+        "radius": [
+          11,
+          4
+        ]
+      }
+    ],
+    "lakes": [
+      {
+        "center": [
+          15,
+          18
+        ],
+        "radius": [
+          9,
+          7
+        ],
+        "level": 6,
+        "fall": 28
+      }
+    ],
+    "caves": [
+      {
+        "entrance": [
+          34,
+          22
+        ],
+        "length": 8,
+        "clearance": 9
+      }
+    ],
+    "density": {
+      "desert": 36,
+      "beach": 30,
+      "swamp": 80
+    }
+  },
+  "plants": {
+    "count": 132
+  }
+}

@@ -93,6 +93,18 @@ Use voxelier_nature with landscape and a fresh output JSON. Omit source to start
 
 Use multiples of four for terrain dimensions, 16–768 cells per side and at most 262144 cells of area. Large scenes must also fit the shared library budget. Changing plant count preserves terrain and river geometry. Use --reuse with a previous build to reuse unchanged assets.
 
+### Biomes and water
+
+Pass the same landscape to `voxelier_nature` or extend the previous reserve from the CLI.
+
+```sh
+python tools/world.py reserve/scene.json delta --nature examples/biomes.json --reuse reserve --voxelier ./voxelier
+```
+
+- Set biomes.base to auto for elevation and climate zoning (temperature and moisture each range from 0 to 100), or select forest, meadow, alpine, desert, swamp or beach. Add elliptical zones with kind, center and radius. beachDepth adds sand along the low Y edge.
+- Measure XY coordinates from the area origin in 4×4 voxel cells. Radii, cave length and beachDepth also use cells. Set lakes[].level and optional fall in voxels for static water. Caves extend from entrance along positive Y with clearance in voxels. Leave space around features and keep their footprints separate.
+- Enable scattering with plants.count. Set biomes.density by habitat (0–100 percent per candidate) and narrow biomes.species with e.g. `{"desert":["cactus","megalith"]}`. Spacing and terrain can reduce placement. See nature.plants and nature.biomes in report.json for actual totals, cell coverage, water connectivity and cave checks.
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

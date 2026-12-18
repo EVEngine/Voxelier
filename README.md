@@ -90,6 +90,8 @@ using an existing workspace. The optional Python launcher with `--projects` adds
 `voxelier_session`, `voxelier_batch`, `voxelier_search` and fourteen world tools including `voxelier_nature` for seeded landscapes, `voxelier_network` for shared streets, terraced roads, stairs, tunnels and overpasses, `voxelier_route` for obstacle-aware path planning and `voxelier_stitch` for automatic socket selection and rotation.
 See [Saltwind harbor](docs/en/usr/agent.md) for independent prefab builds, anchor placement and shared-mesh GLB and VOX scene export. Supplying
 `--model` enables project tools and local CLIP (50 tools in total).
+Extend Saltwind with [six biomes](examples/biomes.json), connected waterfalls, lakes, caves and habitat-specific resources via `--nature` or `voxelier_nature`. See the [agent guide](docs/en/usr/agent.md).
+
 Generate a [standalone valley](examples/valley.json) with `python tools/world.py - valley --nature examples/valley.json --voxelier ./voxelier`. See the [nature guide](docs/en/usr/agent.md#generate-natural-assets) for forest planting and Saltwind.
 
 Try [the batch example](examples/batch.json) with a copy of

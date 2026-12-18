@@ -1,5 +1,6 @@
 """Seeded landscape recipes. Each layer has an independent random stream."""
 
+import biomes
 from collections import Counter, defaultdict
 from math import sin, sqrt
 from random import Random
@@ -66,6 +67,8 @@ def is_cloud(spec):
 
 
 def flora(kind, variant):
+    if kind in biomes.NEW:
+        return biomes.resource(kind, variant, blob, recipe)
     r = variant + 3
     x = r + 1
     boxes = []
@@ -128,10 +131,21 @@ def generate(doc, req, ident, existing=None):
     check(x0 + w <= sx and y0 + d <= sy, "nature area outside world")
     included = set(req) - {"key", "area", "seed", "expand"}
     check(
-        included and included <= {"mountains", "river", "plants", "clouds"},
+        included and included <= {"mountains", "river", "plants", "clouds", "biomes"},
         "select mountains, river, plants or clouds",
     )
     fields = {
+        "biomes": {
+            "base",
+            "zones",
+            "moisture",
+            "temperature",
+            "beachDepth",
+            "density",
+            "species",
+            "lakes",
+            "caves",
+        },
         "mountains": {"peaks", "height", "snow"},
         "river": {"mouth", "drop", "radius"},
         "plants": {"count", "species", "ground"},
@@ -158,6 +172,9 @@ def generate(doc, req, ident, existing=None):
         if kind == "water":
             summary["river"].setdefault("instances", []).append(node)
 
+        return node
+
+    biome_top = 0
     step = 4
     nx, ny = w // step, d // step
     heights = {}
@@ -165,7 +182,7 @@ def generate(doc, req, ident, existing=None):
     wet = {}
     stream = []
     summary = dict(seed=seed, area=req["area"], counts=counts)
-    if "mountains" in req or "river" in req:
+    if "mountains" in req or "river" in req or "biomes" in req:
         check(w % step == d % step == 0, "terrain dimensions must be multiples of four")
         m = req.get("mountains", {})
         height = integer(m.get("height", 100 if "mountains" in req else 0), 0, 220)
@@ -255,55 +272,61 @@ def generate(doc, req, ident, existing=None):
                     else:
                         z = max(level + 1, min(z, level + distance * distance + 1))
                 heights[i, j] = min(z, 250)
-        summary["peak"] = max(heights.values())
-        check(summary["peak"] < sz, "terrain exceeds world height")
-        # Surface tiles use closed vertical skirts to avoid filling invisible mountain interiors.
-        tiles = defaultdict(list)
-        for (i, j), z in heights.items():
-            liquid = (i, j) in wet
-            x, y = i * 4 % 128, j * 4 % 128
-            boxes = tiles[i // 32, j // 32, liquid]
-            if liquid:
-                boxes.append([x, y, 0, x + 3, y + 3, z, 11])
-                c = 12 if (i * 31 + j * 17) % 7 else 13
+        if "biomes" in req:
+            check(not existing, "use ground scattering separately")
+            biome_top = biomes.generate(
+                req, heights, wet, summary, place, recipe, flora, integer
+            )
+        else:
+            summary["peak"] = max(heights.values())
+            check(summary["peak"] < sz, "terrain exceeds world height")
+            # Surface tiles use closed vertical skirts to avoid filling invisible mountain interiors.
+            tiles = defaultdict(list)
+            for (i, j), z in heights.items():
+                liquid = (i, j) in wet
+                x, y = i * 4 % 128, j * 4 % 128
+                boxes = tiles[i // 32, j // 32, liquid]
+                if liquid:
+                    boxes.append([x, y, 0, x + 3, y + 3, z, 11])
+                    c = 12 if (i * 31 + j * 17) % 7 else 13
+                    boxes.append([x, y, z, x + 3, y + 3, z, c])
+                    if j and stream[j - 1][2] < z and (i * 3 + j) % 5 < 2:
+                        boxes.append([x, y, z, x + 3, y, z, 14])
+                    continue
+                neighbors = [
+                    heights.get((i + u, j + v), -1)
+                    for u, v in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                ]
+                slope = max(abs(z - v) for v in neighbors)
+                if height and z >= snow:
+                    c = 4 if slope > 8 else 5
+                elif slope > 6 or height and z > height * 0.55:
+                    c = 1 + ((i // 3 + j // 4) % 3)
+                elif stream and abs(i - stream[j][0]) <= radius + 1:
+                    c = 10
+                else:
+                    c = 7 + int(sample(i, j, 5) > 0.12)
+                if not boxes and z:
+                    boxes.append([x, y, 0, x, y, z - 1, 1])
                 boxes.append([x, y, z, x + 3, y + 3, z, c])
-                if j and stream[j - 1][2] < z and (i * 3 + j) % 5 < 2:
-                    boxes.append([x, y, z, x + 3, y, z, 14])
-                continue
-            neighbors = [
-                heights.get((i + u, j + v), -1)
-                for u, v in ((1, 0), (-1, 0), (0, 1), (0, -1))
-            ]
-            slope = max(abs(z - v) for v in neighbors)
-            if height and z >= snow:
-                c = 4 if slope > 8 else 5
-            elif slope > 6 or height and z > height * 0.55:
-                c = 1 + ((i // 3 + j // 4) % 3)
-            elif stream and abs(i - stream[j][0]) <= radius + 1:
-                c = 10
-            else:
-                c = 7 + int(sample(i, j, 5) > 0.12)
-            if not boxes and z:
-                boxes.append([x, y, 0, x, y, z - 1, 1])
-            boxes.append([x, y, z, x + 3, y + 3, z, c])
-            for v, (a, b, A, B) in zip(
-                neighbors, [(3, 0, 3, 3), (0, 0, 0, 3), (0, 3, 3, 3), (0, 0, 3, 0)]
-            ):
-                if v < z:
-                    boxes.append(
-                        [
-                            x + a,
-                            y + b,
-                            max(0, v),
-                            x + A,
-                            y + B,
-                            z - 1,
-                            c if z - v <= 3 or c in (4, 5) else 2,
-                        ]
-                    )
-        for (i, j, liquid), boxes in tiles.items():
-            k = "water" if liquid else "land"
-            place(f"{k}_{i}_{j}", recipe(boxes), 128 * i, 128 * j, 0, k)
+                for v, (a, b, A, B) in zip(
+                    neighbors, [(3, 0, 3, 3), (0, 0, 0, 3), (0, 3, 3, 3), (0, 0, 3, 0)]
+                ):
+                    if v < z:
+                        boxes.append(
+                            [
+                                x + a,
+                                y + b,
+                                max(0, v),
+                                x + A,
+                                y + B,
+                                z - 1,
+                                c if z - v <= 3 or c in (4, 5) else 2,
+                            ]
+                        )
+            for (i, j, liquid), boxes in tiles.items():
+                k = "water" if liquid else "land"
+                place(f"{k}_{i}_{j}", recipe(boxes), 128 * i, 128 * j, 0, k)
 
     blocked = set()
     if existing:
@@ -341,14 +364,16 @@ def generate(doc, req, ident, existing=None):
                     if x % 4 == 2 and y % 4 == 2:
                         heights[pos] = surface[x, y]
         summary["ground"] = sorted(allowed)
-    top = max(heights.values(), default=-1)
-    if "plants" in req:
+    top = max(biome_top, max(heights.values(), default=-1))
+    if "plants" in req and "biomes" not in req:
         conf = req["plants"]
         rng = Random(seed + 1001)
         count = integer(conf.get("count", max(1, w * d // 200)), 1, 3000)
         kinds = conf.get("species", list(SPECIES))
         check(
-            isinstance(kinds, list) and kinds and set(kinds) <= set(SPECIES),
+            isinstance(kinds, list)
+            and kinds
+            and set(kinds) <= set(SPECIES + biomes.NEW),
             "unknown species",
         )
         variants = {(k, v): flora(k, v) for k in kinds for v in range(3)}
@@ -476,6 +501,8 @@ def generate(doc, req, ident, existing=None):
 
 
 def verify(summary, placed, models, columns):
+    if "biomes" in summary:
+        biomes.verify(summary["biomes"], placed, models, columns)
     if "river" not in summary:
         return
     river = summary["river"]

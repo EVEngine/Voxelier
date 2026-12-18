@@ -457,6 +457,25 @@ def landscape(root):
     )
 
 
+def habitat(root):
+    def build(**options):
+        return w.nature.generate(
+            {},
+            dict(area=[0, 0, 64, 64], biomes=options, plants=dict(count=10)),
+            w.ident,
+        )
+
+    dry = build(base="desert", density={"desert": 0})
+    assert dry[1]["plants"]["placed"] == 0
+    assert build(temperature=100, moisture=0) == build(temperature=100, moisture=0)
+    assert (
+        build(temperature=0)[1]["biomes"]["coverage"]
+        != build(temperature=100, moisture=0)[1]["biomes"]["coverage"]
+    )
+    assert build(base="desert", species={"desert": ["cactus"]})[1]["counts"]["cactus"]
+    fails(lambda: build(lakes=[dict(center=[0, 0], radius=[4, 3])]), "feature outside")
+
+
 def harbor(root):
     scene = root / "port.json"
     subprocess.run([sys.executable, repo / "examples/harbor.py", scene], check=True)
@@ -575,6 +594,32 @@ def harbor(root):
     after = readback(reserve)["instances"]
     assert all(after[k] == node for k, node in instances.items())
     print("Saltwind nature", growth["nature"]["counts"])
+    delta = root / "delta"
+    req = json.loads((repo / "examples/biomes.json").read_bytes())
+    enriched = w.assemble(
+        cli,
+        root,
+        json.loads((reserve / "scene.json").read_bytes()),
+        delta,
+        reserve,
+        landscape=req,
+    )
+    eco = enriched["nature"]
+    b = eco["biomes"]
+    assert not enriched["issues"] and enriched["reused"] == growth["assets"]
+    assert (
+        b["lakes"][0]["waterfall"]["connected"]
+        and b["marshColumns"]
+        and b["caves"][0]["verified"]
+    )
+    assert all(
+        eco["counts"][k]
+        for k in ("megalith", "mushroom", "deadwood", "palm", "willow", "cactus")
+    )
+    assert set(b["coverage"]) == set(w.nature.biomes.HABITATS)
+    latest = readback(delta)["instances"]
+    assert all(latest[k] == v for k, v in after.items())
+    print("Saltwind biomes", b["coverage"], eco["plants"])
     island, routes = root / "island.json", root / "routes.json"
     subprocess.run(
         [
@@ -627,5 +672,6 @@ with tempfile.TemporaryDirectory() as tmp:
     elevation(Path(tmp))
     disconnected_crossing(Path(tmp))
     landscape(Path(tmp))
+    habitat(Path(tmp))
     if "--harbor" in sys.argv:
         harbor(Path(tmp))
