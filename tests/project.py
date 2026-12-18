@@ -102,7 +102,13 @@ async def sdk(root):
         for ext in ("glb","vox"):
             await world_call("export_world",source="five.json",output="port."+ext)
         assert (await c.call_tool("voxelier_overview",dict(source="five.json",output="port.png"))).isError
-        print("All ten world SDK tools passed")
+        cube.update(anchors=dict(start=[0,0,0],end=[1,0,0]),ports=dict(
+            start=dict(kind="dock",face=2,role="in"),end=dict(kind="dock",face=0,role="out")))
+        await world_call("plan",brief=scene,output="dock.json")
+        joined=await world_call("stitch",source="dock.json",output="joined.json",
+                                steps=[dict(key="pier",asset="base",target="a")])
+        assert joined["instances"]==2 and joined["stitch"]["connections"]["pier"]["snap"]["to"]=="end"
+        print("All eleven world SDK tools passed")
         reply=await c.call_tool("voxelier_batch",demo,progress_callback=progress)
         assert not reply.isError, reply
         assert [e[0] for e in events]==[0,1,2,3] and events[-1][-1]=="committed", events

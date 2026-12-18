@@ -1,6 +1,7 @@
 """Sparse scene planner, independent prefab compiler and world assembly."""
 
 import argparse
+import stitch
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -155,7 +156,9 @@ def graph(doc):
         for key, p in spec.get("anchors", {}).items():
             ident(key)
             coord(p)
+        stitch.validate_ports(spec, ident)
         deps["build:" + name] = []
+    used = set()
     for name, spec in nodes.items():
         ident(name)
         parent = spec.get("parent")
@@ -187,6 +190,15 @@ def graph(doc):
                     key in assets[asset].get("anchors", {}),
                     "unknown anchor " + str(key),
                 )
+            local = assets[a].get("ports", {}).get(link["from"])
+            remote = assets[nodes[target]["asset"]].get("ports", {}).get(link["to"])
+            if local or remote:
+                need(
+                    local and remote and "offset" not in link,
+                    "typed snap requires two ports and no offset",
+                )
+                stitch.turns(remote, local, 0)
+                stitch.claim(used, name, link["from"], target, link["to"])
             coord(link.get("offset", ORIGIN))
             task.append("place:" + target)
         deps["place:" + name] = task
@@ -242,6 +254,13 @@ def poses(doc, waves):
                 base = placed[link["target"]]
                 local = doc["assets"][spec["asset"]]["anchors"][link["from"]]
                 remote = doc["assets"][base["asset"]]["anchors"][link["to"]]
+                port = doc["assets"][spec["asset"]].get("ports", {}).get(link["from"])
+                if port:
+                    t = stitch.turns(
+                        doc["assets"][base["asset"]]["ports"][link["to"]],
+                        port,
+                        base["turns"],
+                    )
                 target = add(
                     base["at"],
                     rotate(add(remote, link.get("offset", ORIGIN)), base["turns"]),
@@ -299,6 +318,21 @@ def compile_one(cli, root, folder, doc, key, cache):
     return model, info
 
 
+def columns(models, rotated, key, t):
+    model = models[key]
+    if (key, t) not in rotated:
+        cols = {}
+        for u, v, h, c in struct.iter_unpack("4B", model["xyz"]):
+            # Cell indices rotate around the grid vertex, not the cell center.
+            i, j, _ = rotate((u, v, h), t)
+            i -= t in (1, 2)
+            j -= t in (2, 3)
+            cols[i, j] = cols.get((i, j), 0) | (1 << h)
+        rotated[key, t] = cols
+    cols = rotated[key, t]
+    return cols
+
+
 def validate(doc, placed, models):
     size = doc["size"]
     occupancy = {}
@@ -318,16 +352,7 @@ def validate(doc, placed, models):
         model = models[key]
         voxels += len(model["xyz"]) // 4
         need(voxels <= 32000000, "world exceeds 32 million instantiated voxels")
-        if (key, t) not in rotated:
-            cols = {}
-            for u, v, h, c in struct.iter_unpack("4B", model["xyz"]):
-                # Cell indices rotate around the grid vertex, not the cell center.
-                i, j, _ = rotate((u, v, h), t)
-                i -= t in (1, 2)
-                j -= t in (2, 3)
-                cols[i, j] = cols.get((i, j), 0) | (1 << h)
-            rotated[key, t] = cols
-        cols = rotated[key, t]
+        cols = columns(models, rotated, key, t)
         region = set()
         support = []
         invalid = False
@@ -367,6 +392,19 @@ def validate(doc, placed, models):
         for i, j in sorted(region):
             chunks.setdefault(f"{i}_{j}", []).append(name)
         contacts[name] = support
+        link = node.get("snap")
+        if link and link["from"] in doc["assets"][key].get("ports", {}):
+            if not stitch.touching(
+                node,
+                placed[link["target"]],
+                doc["assets"],
+                models,
+                rotated,
+                columns,
+                rotate,
+                add,
+            ):
+                errors.append(dict(instance=name, reason="gap at port"))
     # Only count external support. A column cannot support itself.
     for name, cols in contacts.items():
         if not any(
@@ -401,7 +439,9 @@ def assemble(
     formats=("vox", "glb", "png"),
     notify=lambda *a: None,
     check=False,
+    steps=None,
 ):
+    need(not (target and steps is not None), "stitch requires full assembly")
     schedule = plan(doc, root)
     keys = sorted(doc["assets"]) if not target else [ident(target)]
     need(
@@ -440,7 +480,15 @@ def assemble(
         report = {}
         if not target:
             placed = poses(doc, schedule["waves"])
+            if steps is not None:
+                doc, stats = stitch.solve(
+                    doc, placed, models, steps, columns, rotate, add, coord, ident
+                )
+                schedule = plan(doc, root)
+                placed = poses(doc, schedule["waves"])
             report, chunks = validate(doc, placed, models)
+            if steps is not None:
+                report["stitch"] = stats
             if check:
                 return report
             need(not report["issues"], json.dumps(report))
@@ -479,6 +527,10 @@ O = "object"
 edit = dict(source=S, output=S)
 READ_ONLY = {"voxelier_tasks", "voxelier_compose", "voxelier_validate_world"}
 SPECS = {
+    "voxelier_stitch": (
+        "Connect ordered steps {key,asset,target?,near?,from?,to?} via compatible ports. Write resolved JSON.",
+        schema(**edit, steps="array"),
+    ),
     "voxelier_plan": (
         "Save a structural brief (size, assets, nodes) as new JSON and derive task waves.",
         schema(brief=O, output=S),
@@ -559,7 +611,15 @@ def execute(root, cli, name, args, notify=lambda *a: None):
         "invalid output name",
     )
     need(not os.path.lexists(root / output), "output already exists")
-    if ext == "json":
+    if action == "stitch":
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "result"
+            result = assemble(
+                cli, root, doc, dest, formats=[], notify=notify, steps=args["steps"]
+            )
+            data = (dest / "scene.json").read_bytes()
+            need(len(data) <= 16777216, "scene too large")
+    elif ext == "json":
         data = encode(doc)
         need(len(data) <= 16777216, "scene too large")
         result = dict(
@@ -587,12 +647,17 @@ if __name__ == "__main__":
     p.add_argument("--voxelier", type=Path)
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--reuse", type=Path, action="append")
+    p.add_argument(
+        "--stitch", type=Path, help="JSON array of ordered auto-connection requests"
+    )
     p.add_argument("--target")
     p.add_argument("--plan", action="store_true")
     p.add_argument("--check", action="store_true")
     a = p.parse_args()
     try:
         d = json.loads(a.scene.read_bytes())
+        if a.plan and a.stitch:
+            p.error("--stitch needs compiled models, remove --plan")
         if a.plan:
             print(json.dumps(plan(d, a.scene.parent)))
         else:
@@ -609,6 +674,7 @@ if __name__ == "__main__":
                 a.jobs,
                 a.target,
                 check=a.check,
+                steps=json.loads(a.stitch.read_bytes()) if a.stitch else None,
             )
             print(json.dumps(result))
             if result.get("issues"):

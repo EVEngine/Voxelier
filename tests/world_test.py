@@ -149,6 +149,62 @@ def smoke(root):
     print("World smoke passed")
 
 
+def stitching(root):
+    def tile():
+        return dict(
+            size=[2, 2, 1],
+            boxes=[[0, 0, 0, 1, 1, 0, 1]],
+            anchors=dict(start=[0, 1, 0], east=[2, 1, 0], north=[1, 2, 0]),
+            ports=dict(
+                start=dict(kind="road", face=2, role="in"),
+                east=dict(kind="road", face=0, role="out"),
+                north=dict(kind="road", face=1, role="out"),
+            ),
+        )
+
+    doc = dict(
+        size=[4, 6, 1],
+        palette=["ffddaa"],
+        assets=dict(tile=tile()),
+        nodes=dict(root=dict(asset="tile")),
+    )
+    steps = [
+        dict(key="first", asset="tile", target="root", near=[2, 1, 0]),
+        dict(key="second", asset="tile", target="first", to="east"),
+    ]
+    dest = root / "stitch"
+    stats = w.assemble(cli, root, doc, dest, steps=steps)["stitch"]
+    assert stats["backtracks"] == 1 and stats["rejected"]["outside"] == 1
+    nodes = readback(dest)["instances"]
+    assert nodes["first"]["turns"] == 1 and nodes["second"]["at"] == [2, 4, 0]
+    solved = json.loads((dest / "scene.json").read_bytes())
+    solved["nodes"]["duplicate"] = solved["nodes"]["first"]
+    fails(lambda: w.plan(solved, root), "already occupied")
+    bad = root / "noSeam"
+    doc["nodes"]["block"] = dict(asset="tile", at=[2, 0, 0])
+    fails(
+        lambda: w.assemble(
+            cli, root, doc, bad, dest, steps=[dict(steps[0], to="east")]
+        ),
+        "overlap",
+    )
+    assert not bad.exists()
+    del doc["nodes"]["block"]
+    doc["assets"]["tile"]["anchors"]["east"] = [2, 5, 0]
+    doc["assets"]["tile"]["anchors"]["start"] = [0, 5, 0]
+    fails(
+        lambda: w.assemble(
+            cli, root, doc, bad, dest, steps=[dict(steps[0], to="east")]
+        ),
+        "gap",
+    )
+    doc["assets"]["tile"]["ports"]["start"]["kind"] = "wall"
+    fails(lambda: w.assemble(cli, root, doc, bad, dest, steps=steps), "no compatible")
+    print(
+        "Stitch backtracking, rotation, occupancy, collision, gap and type checks passed"
+    )
+
+
 def harbor(root):
     scene = root / "port.json"
     subprocess.run([sys.executable, repo / "examples/harbor.py", scene], check=True)
@@ -169,6 +225,27 @@ def harbor(root):
             )
         )
     assert len(geometry) >= 100
+    coast, links = root / "coast.json", root / "links.json"
+    subprocess.run(
+        [sys.executable, repo / "examples/harbor_stitch.py", scene, coast, links],
+        check=True,
+    )
+    joined = root / "joined"
+    job = w.assemble(
+        cli,
+        root,
+        json.loads(coast.read_bytes()),
+        joined,
+        dest,
+        steps=json.loads(links.read_bytes()),
+    )
+    assert (
+        job["compiled"] == 2
+        and job["instances"] == report["instances"] + 22
+        and len(job["stitch"]["connections"]) == 22
+    )
+    assert readback(joined)["instances"]["walk208"]["turns"] == 3
+    print("Saltwind 22 connections passed")
     doc["assets"]["guildHouse0"]["boxes"].append([1, 1, 0, 1, 1, 0, 1])
     retry = root / "revision"
     result = w.assemble(cli, root, doc, retry, dest)
@@ -184,5 +261,6 @@ def harbor(root):
 
 with tempfile.TemporaryDirectory() as tmp:
     smoke(Path(tmp))
+    stitching(Path(tmp))
     if "--harbor" in sys.argv:
         harbor(Path(tmp))

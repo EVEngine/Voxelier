@@ -20,9 +20,22 @@ python tools/world.py port.json revision --reuse town --voxelier ./voxelier
 - plan.json records dependencies, parallel waves and blocked tasks. Missing sources allow other targets to compile. Reuse checks source, executable and product hashes. Each assembly rechecks bounds, voxel overlap and vertical contact across the whole world. Contact alone does not imply physical stability. chunks.json indexes instances in 128 by 128 columns.
 - manifest.json records world poses. world.vox shares a palette across scene nodes. world.glb shares meshes in Y-up space. overview.png is a top projection. Limits are 256 assets, 4194304 library cells, 32768 nodes, 32 million instantiated cells, 255 VOX materials and 16777216 overview pixels.
 
+### Automatically connect modules
+
+After the harbor build, run the following to add twenty walkways and two wall sections.
+
+```sh
+python examples/harbor_stitch.py port.json coast.json links.json
+python tools/world.py coast.json joined --stitch links.json --reuse town --voxelier ./voxelier
+```
+
+Define ports on an asset using the same names as anchors. Each port specifies kind, face (0, 1, 2, 3 for +X, +Y, −X, −Y) and optional role (in, out or both). Typed snaps reserve both ports and infer rotation from opposing faces. They require face contact at the anchor and disallow offsets. Plain anchors retain their original behavior.
+
+Pass an array of steps to --stitch or use voxelier_stitch with source, output and steps. Each step requires key and asset. Use near [x,y,z] to rank ports by distance or restrict choices with target, from and to. A target may be an earlier step. Search tries up to 4096 pairs across 128 steps, backtracking around collisions, gaps, bounds and missing vertical support. Inspect report.json for choices and retries. Reopen scene.json to edit the resulting snap links.
+
 `--projects` MCP
 
-`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
+`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
 
 ## Project batches and asset search
 
@@ -77,7 +90,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-This configuration exposes 46 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
+This configuration exposes 47 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
 
 ## Connect a client
 
