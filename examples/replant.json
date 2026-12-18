@@ -1,0 +1,22 @@
+{
+  "key": "grove",
+  "area": [
+    0,
+    0,
+    192,
+    144
+  ],
+  "seed": 72,
+  "plants": {
+    "count": 25,
+    "species": [
+      "fir",
+      "birch",
+      "oak"
+    ],
+    "ground": [
+      "valley_land_0_0",
+      "valley_land_1_0"
+    ]
+  }
+}

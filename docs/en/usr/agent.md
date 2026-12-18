@@ -74,9 +74,28 @@ The presence of terrain selects elevation mode in voxelier_network and --network
 
 Use an even pitch of 6 to 16, clearance of 3 to 32 cells including the road surface, and palette IDs under colors for main, border, ramp, stairs, tunnel, deck and post. Entrances are supported landing centers or target/anchor references with aligned XY positions and independent Z. All entrances must participate in a connected set of links. Example link `{"from":"inn","to":"eastGate","mode":"foot"}`. Road mode permits a one or two voxel rise per sloped tile. Foot mode additionally permits three or four using stairs. Turns and merges use level landings. Requests are processed in order within the endpoint elevation range, with a 75000 state budget. Transverse ground strips must be level. Compiled centerlines are checked for steps and headroom. Coincident XY coordinates at different heights create no connection. This geometric check does not simulate loads or vehicle physics.
 
+### Generate natural assets
+
+Start with a standalone valley, then add trees to selected land assets. The third command extends the earlier highland example.
+
+```sh
+python tools/world.py - valley --nature examples/valley.json --voxelier ./voxelier
+python tools/world.py valley/scene.json grove --nature examples/replant.json --reuse valley --voxelier ./voxelier
+python tools/world.py highland/scene.json reserve --nature examples/nature.json --reuse highland --voxelier ./voxelier
+```
+
+Use voxelier_nature with landscape and a fresh output JSON. Omit source to start empty. The landscape uses area [x,y,width,depth] in cells, an optional unique key, an unsigned 32-bit seed and any combination of these layers. Set expand to true to extend the positive XY bounds. Existing instances keep their transforms. Overlap fails validation.
+
+- mountains uses peaks (1–24), height (relief scale up to 220) and snow (snowline Z). The mountain is a surface with vertical skirts and sparse interior support. Avoid treating it as solid terrain for excavation.
+- river creates a single static channel and banks running toward the low Y edge. Its mouth is a zero-based four-cell column. Width in cells is four times (2 × radius + 1). drop sets total descent. The report verifies connected water columns and non-increasing downstream elevation.
+- plants accepts count and species from fir, oak, birch, maple, shrub, flowers, reeds and boulder. In a plants-only request use ground with asset IDs from a source scene. Occupied sites are skipped. Check requested and placed counts in report.json.
+- clouds uses count, scale (1–4) and minimum altitude. Only reproducible cloud geometry is exempt from ground contact checks. Other collision checks remain active.
+
+Use multiples of four for terrain dimensions, 16–768 cells per side and at most 262144 cells of area. Large scenes must also fit the shared library budget. Changing plant count preserves terrain and river geometry. Use --reuse with a previous build to reuse unchanged assets.
+
 `--projects` MCP
 
-`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
+`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
 
 ## Project batches and asset search
 
@@ -131,7 +150,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-This configuration exposes 49 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
+This configuration exposes 50 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
 
 ## Connect a client
 

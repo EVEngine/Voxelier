@@ -403,6 +403,60 @@ def disconnected_crossing(root):
     print("Independent overpass and underpass do not create a false junction")
 
 
+def landscape(root):
+    request = dict(
+        key="woods",
+        area=[0, 0, 64, 64],
+        seed=34,
+        mountains=dict(height=25, peaks=3),
+        river=dict(drop=8),
+        plants=dict(count=9),
+        clouds=dict(count=1),
+    )
+    dest = root / "woods"
+    report = w.assemble(cli, root, {}, dest, landscape=request)
+    assert report["nature"]["river"]["connectedColumns"] == 64 * 12
+    readback(dest)
+    replay = root / "replay"
+    regen = w.assemble(cli, root, {}, replay, dest, landscape=request)
+    assert regen["compiled"] == 0
+    for f in ("world.vox", "world.glb", "overview.png", "scene.json"):
+        assert (dest / f).read_bytes() == (replay / f).read_bytes()
+    doc = json.loads((dest / "scene.json").read_bytes())
+    changed, _ = w.nature.generate({}, dict(request, plants=dict(count=3)), w.ident)
+    assert all(
+        changed["assets"][k] == a
+        for k, a in doc["assets"].items()
+        if "_land_" in k or "_water_" in k
+    )
+    different, _ = w.nature.generate({}, dict(request, seed=12), w.ident)
+    assert different["assets"]["woods_land_0_0"] != doc["assets"]["woods_land_0_0"]
+    for layer in ("mountains", "river", "plants", "clouds"):
+        single = dict(key="solo", area=[0, 0, 64, 64])
+        single[layer] = dict(count=1) if layer == "clouds" else {}
+        w.assemble(cli, root, {}, root / layer, landscape=single)
+    for k in w.nature.SPECIES:
+        one = dict(area=[0, 0, 32, 32], plants=dict(count=1, species=[k]))
+        assert w.nature.generate({}, one, w.ident)[1]["counts"][k] == 1
+    scatter = dict(
+        key="new", area=[0, 0, 64, 64], plants=dict(count=4, ground=["woods_land_0_0"])
+    )
+    extra = root / "extra"
+    built = w.assemble(cli, root, doc, extra, dest, landscape=scatter)
+    assert (
+        built["nature"]["plants"]["placed"] > 0 and built["reused"] == report["assets"]
+    )
+    merged = json.loads((extra / "scene.json").read_bytes())
+    assert all(merged["nodes"][k] == v for k, v in doc["nodes"].items())
+    bad = root / "badcloud"
+    doc["assets"]["woods_cloud0"]["boxes"][0][-1] = 1
+    fails(lambda: w.assemble(cli, root, doc, bad, dest), "invalid cloud geometry")
+    assert not bad.exists()
+    print(
+        "Independent nature layers, seed replay, river continuity and replanting passed"
+    )
+
+
 def harbor(root):
     scene = root / "port.json"
     subprocess.run([sys.executable, repo / "examples/harbor.py", scene], check=True)
@@ -511,6 +565,16 @@ def harbor(root):
         topo["verifiedSurfaceCells"],
         "verified cells",
     )
+    reserve = root / "reserve"
+    alpine = json.loads((raised / "scene.json").read_bytes())
+    natural = json.loads((repo / "examples/nature.json").read_bytes())
+    growth = w.assemble(cli, root, alpine, reserve, raised, landscape=natural)
+    assert growth["reused"] == elevation_report["assets"] and not growth["issues"]
+    assert growth["nature"]["river"]["connectedColumns"] == 4800
+    assert growth["nature"]["plants"]["placed"] == natural["plants"]["count"]
+    after = readback(reserve)["instances"]
+    assert all(after[k] == node for k, node in instances.items())
+    print("Saltwind nature", growth["nature"]["counts"])
     island, routes = root / "island.json", root / "routes.json"
     subprocess.run(
         [
@@ -562,5 +626,6 @@ with tempfile.TemporaryDirectory() as tmp:
     network(Path(tmp))
     elevation(Path(tmp))
     disconnected_crossing(Path(tmp))
+    landscape(Path(tmp))
     if "--harbor" in sys.argv:
         harbor(Path(tmp))

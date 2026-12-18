@@ -76,9 +76,28 @@ pitch 取 6 到 16 的偶数。clearance 含路面在内为 3 到 32 格。color
 
 按请求顺序在入口海拔范围内搜索，最多展开 75000 个状态。坡面横向每排需平整。编译后检查中心线路面、高差和净空，平面位置相同的不同高度不会自动连接。该验证不模拟桥梁承重或车辆动力学。
 
+### 快速生成自然资源
+
+第一条命令独立生成山谷，第二条命令在指定地块补种。第三条命令扩建上方的山地港口示例。
+
+```sh
+python tools/world.py - valley --nature examples/valley.json --voxelier ./voxelier
+python tools/world.py valley/scene.json grove --nature examples/replant.json --reuse valley --voxelier ./voxelier
+python tools/world.py highland/scene.json reserve --nature examples/nature.json --reuse highland --voxelier ./voxelier
+```
+
+MCP 调用 voxelier_nature，传入 landscape 和新的 output JSON。省略 source 从空场景开始。landscape 包含 area [起点 X, 起点 Y, 宽, 深]、可选唯一前缀 key、32 位无符号种子 seed 和下列任意图层。expand 设为 true 可扩大 XY 正方向边界。保留已有实例的变换，发生重叠时不会发布结果。
+
+- mountains 用 peaks（1 到 24）、height（起伏尺度，最多 220）和 snow（雪线高度）控制山形。山体由表面、垂直侧壁和稀疏内部支撑组成，不适合作为实心山体直接开挖。
+- river 生成向 Y 较小一侧流出的单条静态河道和两岸。mouth 为从 0 起算的四格列索引，河宽为 4 × (2 × radius + 1) 格，drop 为总落差。报告检查水体列连通性和下游水面是否保持不升高。
+- plants 用 count 和 species 指定数量与种类。可选 fir、oak、birch、maple、shrub、flowers、reeds、boulder。单独补种时通过 ground 指定现有地面资产名，避开已有物体。report.json 列出请求数和实际放置数。
+- clouds 用 count、scale（1 到 4）和 altitude（最低高度）控制。仅可复现的云团几何免除落地检查，仍会检查重叠和越界。
+
+地形宽深应为 4 的倍数，每边 16 到 768 格，总面积不超过 262144 格，仍需满足场景资产库限制。调整种植数量不会改变山形和河道，可用 --reuse 复用未变资产。
+
 `--projects` MCP
 
-`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
+`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
 
 ## 批处理、版本和资产检索
 
@@ -133,7 +152,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-统一服务共 49 个工具。可选 tone 为 warm 或 cool。视觉工具返回 PNG、决策、评分和 reviewHoldout，只将最终 VOX 写入工作目录。若留出视角降分，先用 voxelier_preview 从其他角度复核。导出 GLB 时调用 voxelier_game，参数为 source、output、lod 0 与 rig 空数组。需要所有候选文件时见 @ref vision_zh 。权重缺失时 check 返回非零，服务仍可提供原生工具。配置文件包含本机路径，不要跨机器直接复用。
+统一服务共 50 个工具。可选 tone 为 warm 或 cool。视觉工具返回 PNG、决策、评分和 reviewHoldout，只将最终 VOX 写入工作目录。若留出视角降分，先用 voxelier_preview 从其他角度复核。导出 GLB 时调用 voxelier_game，参数为 source、output、lod 0 与 rig 空数组。需要所有候选文件时见 @ref vision_zh 。权重缺失时 check 返回非零，服务仍可提供原生工具。配置文件包含本机路径，不要跨机器直接复用。
 
 ## 运行和接入
 

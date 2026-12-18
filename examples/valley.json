@@ -1,0 +1,26 @@
+{
+  "key": "valley",
+  "area": [
+    0,
+    0,
+    192,
+    144
+  ],
+  "seed": 174,
+  "mountains": {
+    "height": 78,
+    "peaks": 4,
+    "snow": 54
+  },
+  "river": {
+    "drop": 17
+  },
+  "plants": {
+    "count": 95
+  },
+  "clouds": {
+    "count": 3,
+    "scale": 2,
+    "altitude": 104
+  }
+}

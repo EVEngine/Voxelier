@@ -127,7 +127,11 @@ async def sdk(root):
             colors=dict.fromkeys(["main","border","ramp","stairs","deck","post","tunnel"],1))
         hill=await world_call("network",source="bank.json",output="hill.json",network=terrain)
         assert hill["network"]["counts"]["ramp"]==1 and hill["network"]["reachable"]==2
-        print("All thirteen world SDK tools and terrain network passed")
+        valley=await world_call("nature",output="valley.json",landscape=dict(area=[0,0,64,64],seed=8,
+            mountains=dict(height=20),river=dict(drop=6),plants=dict(count=8),clouds=dict(count=1)))
+        assert valley["nature"]["river"]["connectedColumns"]==768
+        assert not (await world_call("validate_world",source="valley.json"))["issues"]
+        print("All fourteen world SDK tools passed")
         reply=await c.call_tool("voxelier_batch",demo,progress_callback=progress)
         assert not reply.isError, reply
         assert [e[0] for e in events]==[0,1,2,3] and events[-1][-1]=="committed", events

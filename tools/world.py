@@ -5,6 +5,7 @@ import stitch
 import routing
 import streets
 import terrain
+import nature
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -409,7 +410,10 @@ def validate(doc, placed, models):
             ):
                 errors.append(dict(instance=name, reason="gap at port"))
     # Only count external support. A column cannot support itself.
+    clouds = {key for key, spec in doc["assets"].items() if nature.is_cloud(spec)}
     for name, cols in contacts.items():
+        if placed[name]["asset"] in clouds:
+            continue
         if not any(
             mask & 1 or ((mask >> 1) & ~mask & occupancy[i, j]) for i, j, mask in cols
         ):
@@ -445,11 +449,19 @@ def assemble(
     steps=None,
     routes=None,
     network=None,
+    landscape=None,
 ):
     need(
-        sum(x is not None for x in (target, steps, routes, network)) <= 1,
-        "choose target, stitch, route or network",
+        sum(x is not None for x in (target, steps, routes, network, landscape)) <= 1,
+        "choose target, stitch, route, network or nature",
     )
+    scatter = (
+        landscape is not None
+        and isinstance(landscape.get("plants"), dict)
+        and "ground" in landscape["plants"]
+    )
+    if landscape is not None and not scatter:
+        doc, landscape_report = nature.generate(doc, landscape, ident)
     schedule = plan(doc, root)
     keys = sorted(doc["assets"]) if not target else [ident(target)]
     need(
@@ -488,6 +500,21 @@ def assemble(
         report = {}
         if not target:
             placed = poses(doc, schedule["waves"])
+            if scatter:
+                doc, landscape_report = nature.generate(
+                    doc, landscape, ident, (placed, models, columns)
+                )
+                schedule = plan(doc, root)
+                placed = poses(doc, schedule["waves"])
+                for k in sorted(doc["assets"].keys() - models.keys()):
+                    models[k], records[k] = compile_one(
+                        cli, root, folder, doc, k, cache
+                    )
+                need(
+                    sum(v["voxels"] for v in records.values()) <= 4194304,
+                    "world library exceeds 4194304 voxels",
+                )
+                models = dict(sorted(models.items()))
             if steps is not None:
                 doc, stats = stitch.solve(
                     doc, placed, models, steps, columns, rotate, add, coord, ident
@@ -517,6 +544,9 @@ def assemble(
                 )
                 models = dict(sorted(models.items()))
             report, chunks = validate(doc, placed, models)
+            if landscape is not None:
+                nature.verify(landscape_report, placed, models, columns)
+                report["nature"] = landscape_report
             if network is not None:
                 planner.verify(roadmap, placed, models, columns)
                 report["network"] = roadmap
@@ -562,6 +592,10 @@ O = "object"
 edit = dict(source=S, output=S)
 READ_ONLY = {"voxelier_tasks", "voxelier_compose", "voxelier_validate_world"}
 SPECS = {
+    "voxelier_nature": (
+        "Generate seeded mountains, river, plants and clouds. Pass area [x,y,width,depth] and layer objects under landscape. Optional source scene.",
+        dict(schema(output=S, landscape=O, source=S), required=["output", "landscape"]),
+    ),
     "voxelier_network": (
         "Build shared arterial roads, feeders, junctions and water crossings. Supply network {key,pitch,entrances,links,water,colors}. Add terrain {ground,excavate} for graded links {from,to,mode}. Write resolved JSON.",
         schema(**edit, network=O),
@@ -619,7 +653,9 @@ SPECS = {
 
 def execute(root, cli, name, args, notify=lambda *a: None):
     action = name.removeprefix("voxelier_")
-    if action == "plan":
+    if action == "nature" and "source" not in args:
+        doc = {}
+    elif action == "plan":
         doc = args["brief"]
     else:
         need(args["source"].endswith(".json"), "expected JSON")
@@ -635,7 +671,7 @@ def execute(root, cli, name, args, notify=lambda *a: None):
             doc["nodes"][key]["snap"] = args["link"]
         else:
             doc["nodes" if action == "place" else "assets"][key] = args["spec"]
-    schedule = plan(doc, root)
+    schedule = plan(doc, root) if action != "nature" else None
     if action == "tasks":
         return schedule
     if action == "compose":
@@ -654,7 +690,7 @@ def execute(root, cli, name, args, notify=lambda *a: None):
         "invalid output name",
     )
     need(not os.path.lexists(root / output), "output already exists")
-    if action in ("stitch", "route", "network"):
+    if action in ("stitch", "route", "network", "nature"):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "result"
             result = assemble(
@@ -664,7 +700,11 @@ def execute(root, cli, name, args, notify=lambda *a: None):
                 dest,
                 formats=[],
                 notify=notify,
-                **{k: args[k] for k in ("steps", "routes", "network") if k in args},
+                **{
+                    k: args[k]
+                    for k in ("steps", "routes", "network", "landscape")
+                    if k in args
+                },
             )
             data = (dest / "scene.json").read_bytes()
             need(len(data) <= 16777216, "scene too large")
@@ -703,13 +743,18 @@ if __name__ == "__main__":
         "--route", type=Path, help="JSON array of start/end routing requests"
     )
     p.add_argument("--network", type=Path, help="street network request JSON")
+    p.add_argument(
+        "--nature",
+        type=Path,
+        help="seeded landscape request, use - as scene to start empty",
+    )
     p.add_argument("--target")
     p.add_argument("--plan", action="store_true")
     p.add_argument("--check", action="store_true")
     a = p.parse_args()
     try:
-        d = json.loads(a.scene.read_bytes())
-        if a.plan and (a.stitch or a.route or a.network):
+        d = {} if a.nature and str(a.scene) == "-" else json.loads(a.scene.read_bytes())
+        if a.plan and (a.stitch or a.route or a.network or a.nature):
             p.error("routing and stitching need compiled models, remove --plan")
         if a.plan:
             print(json.dumps(plan(d, a.scene.parent)))
@@ -727,6 +772,7 @@ if __name__ == "__main__":
                 a.jobs,
                 a.target,
                 check=a.check,
+                landscape=json.loads(a.nature.read_bytes()) if a.nature else None,
                 network=json.loads(a.network.read_bytes()) if a.network else None,
                 routes=json.loads(a.route.read_bytes()) if a.route else None,
                 steps=json.loads(a.stitch.read_bytes()) if a.stitch else None,
