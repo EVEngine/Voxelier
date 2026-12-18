@@ -80,8 +80,11 @@ provides 28. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
 Run `voxelier doctor` for build capabilities, `voxelier tools` for JSON schemas
 or `voxelier tools iterate` for one tool. Generate a client configuration with
 `python tools/mcp_server.py config --voxelier ./voxelier --root workspace`
-using an existing workspace. The optional unified server adds local CLIP
-as tool 33. See the Agent guide for setup and recovery.
+using an existing workspace. The optional Python launcher with `--projects` adds
+`voxelier_session`, `voxelier_batch` and `voxelier_search`. Supplying
+`--model` enables project tools and local CLIP (36 tools in total).
+Try [the batch example](examples/batch.json) with a copy of
+`examples/scenes/village.json` in a fresh workspace. See the Agent guide for setup and recovery.
 
 Start `voxelier mcp --root <existing-project-directory>` as a stdio
 subprocess. Ask the client to call `voxelier_catalog` first, create a JSON

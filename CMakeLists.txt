@@ -25,6 +25,8 @@ target_link_libraries(voxelier PRIVATE voxelier_core)
 include(CTest)
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME project_workflow COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/project.py"
+        "$<TARGET_FILE:voxelier>")
     add_test(NAME creation_benchmark COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/benchmark.py"
         --voxelier "$<TARGET_FILE:voxelier>" --check)
     add_test(NAME iterative_benchmark COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/benchmark.py"

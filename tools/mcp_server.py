@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 
+import workspace
+
 VISION = "voxelier_vision"
 GUIDE = """Start with voxelier_doctor and voxelier_files. All filenames are relative to the configured
 workspace, with no directories. Always choose a fresh output name.
@@ -107,7 +109,16 @@ async def serve(args, clip, status):
                 description="Direct a four-view sheet with local CLIP. Returns new VOX, preview, scores and decisions.",
                 annotations=types.ToolAnnotations(readOnlyHint=False, destructiveHint=False,
                                                   idempotentHint=False, openWorldHint=False)))
-        server = Server("voxelier", version=hello.serverInfo.version, instructions=GUIDE)
+        guide = GUIDE
+        if args.projects:
+            guide += (" Use voxelier_session status to resume, voxelier_search to find assets, "
+                      "and voxelier_batch with revision, steps and fresh outputs to edit. "
+                      "Bind step outputs with as and use @alias inside subsequent steps.")
+            for name, (desc, schema) in workspace.SPECS.items():
+                tools.append(types.Tool(name=name, description=desc, inputSchema=schema,
+                    annotations=types.ToolAnnotations(readOnlyHint=name==workspace.SEARCH, destructiveHint=False,
+                        idempotentHint=name==workspace.SEARCH, openWorldHint=False)))
+        server = Server("voxelier", version=hello.serverInfo.version, instructions=guide)
         lock = asyncio.Lock()
 
         @server.list_resources()
@@ -136,6 +147,38 @@ async def serve(args, clip, status):
         async def invoke(name, arguments):
             if name == "voxelier_doctor" and not arguments:
                 return status
+            if args.projects and name in workspace.SPECS:
+                context = server.request_context
+                token = getattr(context.meta, "progressToken", None)
+                loop = asyncio.get_running_loop()
+                async def emit(done,total,title):
+                    if token is not None:
+                        await context.session.send_progress_notification(token, done, total, title)
+                def progress(done,total,title):
+                    future = asyncio.run_coroutine_threadsafe(emit(done,total,title), loop)
+                    future.result(timeout=20)
+                try:
+                    def apply_vision(stage, inputs):
+                        isolated = argparse.Namespace(root=stage, voxelier=args.voxelier)
+                        return direct(isolated, clip, inputs)[0]
+                    async def execute():
+                        return await asyncio.to_thread(workspace.execute, args.root, args.voxelier,
+                                                       name, arguments, progress, apply_vision if clip else None)
+                    if name==workspace.BATCH and clip and any(
+                            s.get("tool") in ("vision", VISION) for s in arguments.get("steps", [])):
+                        async with lock:
+                            result = await execute()
+                    else:
+                        result = await execute()
+                except Exception as exc:
+                    error = {"tool": name, "error": str(exc)[:500],
+                             "hint":"Check project status, revision, asset hashes and new output names."}
+                    return types.CallToolResult(isError=True, structuredContent=error,
+                        content=[types.TextContent(type="text", text=json.dumps(error))])
+                if name == workspace.BATCH:
+                    n = len(result["steps"])
+                    await emit(n,n,"committed")
+                return result
             if name != VISION:
                 return await client.call_tool(name, arguments)
             if clip is None:
@@ -162,7 +205,9 @@ def main():
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--voxelier", type=Path, required=True)
     p.add_argument("--model", type=Path)
+    p.add_argument("--projects", action="store_true", help="Enable batch, history and asset tools with the MCP SDK")
     args = p.parse_args()
+    args.projects = args.projects or bool(args.model)
     args.root = args.root.resolve()
     args.voxelier = args.voxelier.resolve()
     if not args.root.is_dir() or not args.voxelier.is_file():
@@ -171,20 +216,27 @@ def main():
         args.model = args.model.resolve()
     if args.mode == "config":
         command = [str(args.voxelier), "mcp", "--root", str(args.root)]
-        if args.model:
+        if args.projects:
             command = [sys.executable, str(Path(__file__).resolve()), "serve", "--root", str(args.root),
-                       "--voxelier", str(args.voxelier), "--model", str(args.model)]
+                       "--voxelier", str(args.voxelier), "--projects"]
+            if args.model:
+                command.extend(["--model", str(args.model)])
         print(json.dumps({"mcpServers":{"voxelier":{"command": command[0], "args": command[1:]}}}, indent=2))
         return
     status = json.loads(subprocess.check_output([args.voxelier, "doctor"], timeout=15))
     clip = None
     sdk = False
-    if args.model:
+    if args.projects:
+        try:
+            import mcp
+            sdk = True
+            status.update(projects=True, toolCount=status["toolCount"]+len(workspace.SPECS))
+        except ImportError:
+            status["projectsDiagnostic"] = "Install mcp==1.30.0 for project tools"
+    if sdk and args.model:
         try:
             if not status["renderer"]:
                 raise ValueError("Use the engine build for vision")
-            import mcp
-            sdk = True
             import vision
             clip = vision.Clip(args.model)
             status.update(vision=True, toolCount=status["toolCount"]+1, modelRevision=vision.REV)
@@ -192,10 +244,10 @@ def main():
             status["visionDiagnostic"] = str(exc)[:300]+" | Install requirements-mcp.txt and run fetch_clip.py"
     if args.mode == "check":
         print(json.dumps(status, indent=2))
-        return int(args.model is not None and clip is None)
+        return int((args.projects and not sdk) or (args.model is not None and clip is None))
     if not sdk:
-        if args.model:
-            print(status['visionDiagnostic'], file=sys.stderr)
+        if args.projects:
+            print(status['projectsDiagnostic'], file=sys.stderr)
         return subprocess.call([args.voxelier,"mcp","--root",args.root])
     asyncio.run(serve(args, clip, status))
 

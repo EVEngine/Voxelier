@@ -1,0 +1,37 @@
+{
+  "project": "garden",
+  "revision": 0,
+  "steps": [
+    {
+      "tool": "export",
+      "arguments": {
+        "source": "village.json",
+        "output": "village01.vox"
+      },
+      "as": "village",
+      "tags": [
+        "scene",
+        "村庄"
+      ]
+    },
+    {
+      "tool": "analyze",
+      "arguments": {
+        "source": "@village"
+      }
+    },
+    {
+      "tool": "game",
+      "arguments": {
+        "source": "@village",
+        "output": "village01.glb",
+        "lod": 0,
+        "rig": []
+      },
+      "as": "game",
+      "tags": [
+        "engine"
+      ]
+    }
+  ]
+}

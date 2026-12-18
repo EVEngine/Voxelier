@@ -50,6 +50,13 @@ with tempfile.TemporaryDirectory() as tmp:
     if (status["renderer"] != (flavor == "engine") or status["toolCount"] != len(tools)
             or Path(config["command"]) != cli.resolve() or config["args"] != ["mcp","--root",str(test.resolve())]):
         raise SystemExit("unexpected packaged MCP configuration")
+    workspace = test/"workspace"
+    workspace.mkdir()
+    shutil.copyfile(test/"examples/scenes/village.json", workspace/"village.json")
+    subprocess.run([sys.executable, "tools/workspace.py", "--voxelier", cli, "--root", workspace,
+                    "batch", "examples/batch.json"], cwd=test, check=True, timeout=90)
+    if (workspace/"village01.glb").read_bytes()[:4] != b"glTF":
+        raise SystemExit("packaged workspace batch failed")
     subprocess.run([sys.executable, "tools/benchmark.py", "--voxelier", cli, "--check"],
                    cwd=test, check=True, timeout=240)
     if flavor == "engine":

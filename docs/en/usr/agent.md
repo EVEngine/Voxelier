@@ -1,5 +1,28 @@
 # Agent authoring {#agent_en}
 
+## Project batches and asset search
+
+Create an empty workspace and copy examples/scenes/village.json into it. The first command uses only Python's standard library and the CLI. The next two enable MCP project tools without CLIP.
+
+```sh
+python tools/workspace.py --voxelier ./voxelier --root workspace batch examples/batch.json
+python -m pip install mcp==1.30.0
+python tools/mcp_server.py config --projects --voxelier ./voxelier --root workspace
+```
+
+- voxelier_batch accepts the contents of examples/batch.json. Group 1 to 24 steps with at least one output into a revision. Use tool with or without the voxelier_ prefix, arguments, optional as and tags. Later inputs can refer to `@village`. Use new output filenames and the current revision for each batch. Files total at most 256 MiB. External mesh sidecars are unsupported. Adding --model also enables vision steps with available weights.
+- voxelier_session accepts action list, status, undo or redo. Supply project except for list. Pass the last returned revision for optimistic concurrency. Names and aliases start with a lowercase letter followed by lowercase letters, digits, underscores or hyphens, up to 40 characters.
+- voxelier_search accepts query, offset and limit. With project it searches active filenames, aliases and tags. Without project it searches workspace filenames including old versions. CLI project and search accept a JSON argument file.
+- Supply progressToken for per-step MCP updates through committed. CLI progress goes to stderr and the JSON result to stdout.
+
+Undo the example with the following voxelier_session arguments. Use redo with the returned revision to restore it.
+
+```json
+{"action":"undo","project":"garden","revision":1}
+```
+
+Undo changes aliases while preserving physical files. A new batch after undo clears the redo branch. Retain the hidden project JSON and referenced files. Direct calls outside a batch are untracked. Ordinary failures roll back new files. A hard crash can leave partial outputs and a lock directory. Verify no writer remains and inspect outputs before clearing a stale lock. Only use trusted roots.
+
 ## Discover tools and generate a configuration
 
 Create a dedicated workspace directory first. Replace ./voxelier with the actual executable path. The config command prints an mcpServers entry without changing client settings. Regenerate it after moving files. Native stdio needs no Python.
@@ -30,7 +53,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-This configuration exposes 33 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
+This configuration exposes 36 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
 
 ## Connect a client
 

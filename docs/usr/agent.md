@@ -1,5 +1,28 @@
 # Agent 原生创作 {#agent_zh}
 
+## 批处理、版本和资产检索
+
+创建空的 workspace 目录，把 examples/scenes/village.json 复制进去。第一条命令只需 Python 标准库和可执行文件。后两条生成带项目工具的 MCP 配置，项目功能无需 CLIP。Windows 下将 ./voxelier 换成 ./voxelier.exe。
+
+```sh
+python tools/workspace.py --voxelier ./voxelier --root workspace batch examples/batch.json
+python -m pip install mcp==1.30.0
+python tools/mcp_server.py config --projects --voxelier ./voxelier --root workspace
+```
+
+- voxelier_batch 接受 examples/batch.json 的内容。1 到 24 步组成一个版本，至少一个输出。tool 可以省略 voxelier_ 前缀，arguments 使用原有工具参数，as 给产物绑定别名，tags 用于检索。后续步骤可在输入字段使用 `@village`。重复运行要换新的 output 文件名并更新 revision。单批输入及输出合计上限 256 MiB，不支持外部网格附属文件。配置 --model 后批处理中也可用 vision。
+- voxelier_session 的 action 可选 list、status、undo、redo。除 list 外还要传 project。写入时建议传入上次返回的 revision，以防覆盖其他客户端的操作。project 和别名以小写字母开头，可含小写字母、数字、下划线、短横线，最多 40 字符。
+- voxelier_search 支持 query、offset、limit。指定 project 时按当前版本文件名、别名和标签搜索。不指定时按工作目录文件名搜索，包括历史文件。CLI 使用 project 或 search 子命令，末尾传包含相同参数的 JSON 文件。
+- MCP 请求附带 progressToken 时按步骤报告进度，最后一条 committed 表示已提交。CLI 在标准错误流报告进度，标准输出仅返回 JSON。
+
+例如，调用 voxelier_session 并传入下列参数可以撤销示例批次。重做时用 redo 和返回的新版本号。
+
+```json
+{"action":"undo","project":"garden","revision":1}
+```
+
+撤销切换逻辑别名，不删除文件。撤销后新建批次会清空重做分支。请保留隐藏的 .voxelier-项目名.json 及其引用的文件。单次直接工具调用不计入历史。常规错误回滚本批新增文件，断电或强制终止不保证跨文件原子性。出现遗留锁时先确认没有写入进程并检查新增文件，再清理对应的 .lock 空目录。仅在可信目录使用。
+
 ## 接入前检查
 
 先创建专用目录 workspace。用实际可执行文件路径替换 ./voxelier，Windows 可用 `./voxelier.exe`。config 只打印配置，不改写客户端设置。复制 mcpServers 中的条目到客户端，移动目录后重新生成。原生服务不需要 Python。
@@ -30,7 +53,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-统一服务共 33 个工具。可选 tone 为 warm 或 cool。视觉工具返回 PNG、决策、评分和 reviewHoldout，只将最终 VOX 写入工作目录。若留出视角降分，先用 voxelier_preview 从其他角度复核。导出 GLB 时调用 voxelier_game，参数为 source、output、lod 0 与 rig 空数组。需要所有候选文件时见 @ref vision_zh 。权重缺失时 check 返回非零，服务仍可提供原生工具。配置文件包含本机路径，不要跨机器直接复用。
+统一服务共 36 个工具。可选 tone 为 warm 或 cool。视觉工具返回 PNG、决策、评分和 reviewHoldout，只将最终 VOX 写入工作目录。若留出视角降分，先用 voxelier_preview 从其他角度复核。导出 GLB 时调用 voxelier_game，参数为 source、output、lod 0 与 rig 空数组。需要所有候选文件时见 @ref vision_zh 。权重缺失时 check 返回非零，服务仍可提供原生工具。配置文件包含本机路径，不要跨机器直接复用。
 
 ## 运行和接入
 

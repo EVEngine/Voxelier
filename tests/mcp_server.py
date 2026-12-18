@@ -26,7 +26,7 @@ async def check(root, weights, ready):
         await client.initialize()
         tools = {t.name for t in (await client.list_tools()).tools}
         status = (await client.call_tool("voxelier_doctor", {})).structuredContent
-        assert status == json.loads(diag.stdout) and status["toolCount"] == len(tools)
+        assert status == json.loads(diag.stdout) and status["toolCount"] == len(tools), (status, diag.stdout, len(tools))
         assert ("voxelier_vision" in tools) == ready
         resources = (await client.list_resources()).resources
         assert len(resources) == 2
@@ -63,6 +63,16 @@ async def check(root, weights, ready):
         assert not export.isError and (root/"out.glb").read_bytes().startswith(b"glTF")
         assert (await client.call_tool("voxelier_inspect",dict(source="../out.vox"))).isError
         assert set(p.name for p in root.iterdir()) == {"sheet.png","result.vox","out.glb"}
+        batch = {"project":"courier","steps":[
+            {"tool":"vision","arguments":dict(kwargs,output="agent.vox"),"as":"hero"},
+            {"tool":"analyze","arguments":{"source":"@hero"}},
+            {"tool":"game","arguments":{"source":"@hero","output":"agent.glb","lod":0,"rig":[]},"as":"game"}]}
+        result = await client.call_tool("voxelier_batch",batch)
+        assert not result.isError, result
+        assert result.structuredContent["steps"][0]["summary"]["edits"] == data["edits"]
+        assert (root/"agent.vox").read_bytes() == previous
+        assert (root/"agent.glb").read_bytes() == (root/"out.glb").read_bytes()
+        print("CLIP batch matched sequential outputs")
         print("CLIP + preview + GLB + isolation passed", data["edits"])
 
 
