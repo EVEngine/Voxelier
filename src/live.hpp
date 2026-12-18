@@ -32,7 +32,8 @@ struct Renderer {
   uint64_t bytes(const Geometry &) const;
   Json stats() const;
   std::vector<unsigned char> draw(const glm::mat4 &,
-                                  const std::vector<Geometry> &);
+                                  const std::vector<Geometry> &,
+                                  const glm::vec4 *boxes);
   static constexpr int width = 960, height = 640;
 };
 inline void check(bool ok, const char *message) {

@@ -312,3 +312,21 @@ Supply velocity in voxels per second and lookahead in seconds (default 0.8). Hor
 Keep the CLI and live binary together. With MCP --projects, call voxelier_live with source, camera and follow=true. Subsequent voxelier_revision or voxelier_atlas publications from this source advance the camera to the new revision and return a PNG. On previewError the revision already exists. Retry the preview alone.
 
 For GPU CTest enable VOXELIER_TEST_GPU. Run `python tests/live_test.py build/Release/voxelier_live.exe workspace` with Saltwind Origin and Union to save a camera tour. With the MCP Python SDK installed run `python tests/live_mcp.py build/Release/voxelier.exe workspace` to exercise the buoy edit on a temporary copy of Origin.
+
+## Shared editor
+
+Use a full Atlas snapshot including manifest.json and assets. The compact live render pages alone lack object identities. Keep the Release CLI and voxelier_live together. A local session requires Python 3.12 and a Vulkan device.
+
+```powershell
+python tools/editor.py workspace Origin --voxelier build/Release/voxelier.exe --browser
+```
+
+For collaboration use the --projects MCP server instead of a separate editor process. Call voxelier_editor with {"action":"open","source":"Origin"} once. Give the local user the private loopback URL returned by that call. Anyone with that link on the same machine can publish changes. Closing the MCP transport ends the session. Reopen using the desired published name.
+
+- Use WASD and Q/E to fly, Shift to accelerate, drag to look around and scroll to dolly. Click any view to pick the closest occupied voxel. Search names or prefab IDs and click a result to focus it.
+- The mint box marks the selection. Orange covers the combined bounds of changed instances, including their previous positions. Frame changes centers the last edit. The two satellite views are perspective projections. They update periodically during flight and when movement stops.
+- Publish move writes a new immutable revision for a standalone instance after validation. Existing names, invalid placements and stale sequence numbers are rejected. A previewError after publishing leaves the new revision intact.
+- Use state for the current seq, search with query, and frames for three PNGs. Supply seq for locate with id, changes, camera with eye and target, pick with view, frame and normalized u,v from the top left, or move with selected id, at and fresh output. The editor follows successful voxelier_revision calls based on its current source in this same server. Unrelated branches remain independent.
+- Each view owns a native process with separate mesh budgets. The editor retains the object manifest and caches prefab occupancy for picking. Rendering uses full detail within 460 units of the target. Browser updates are sampled PNGs.
+
+On Windows with Edge, Playwright and the MCP SDK installed, run `python tests/editor_e2e.py build/Release/voxelier.exe workspace` from the repository. The test copies Saltwind Origin to temporary storage and writes screenshots into workspace.

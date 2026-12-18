@@ -319,7 +319,17 @@ struct Runtime {
       } else
         prefetch.push_back(plan.id);
     }
-    auto pixels = renderer.draw(matrix, draws);
+    glm::vec4 boxes[4]{};
+    for (int i = 0; i < 2; ++i) {
+      const char *key = i ? "edited" : "selection";
+      if (q.contains(key)) {
+        const auto &box = q.at(key);
+        check(box.is_array() && box.size() == 2, "expected two box corners");
+        boxes[2 * i] = glm::vec4(vec(box.at(0)), 1);
+        boxes[2 * i + 1] = glm::vec4(vec(box.at(1)), 1);
+      }
+    }
+    auto pixels = renderer.draw(matrix, draws, boxes);
     std::string png;
     auto callback = [](void *user, void *data, int size) {
       static_cast<std::string *>(user)->append(static_cast<char *>(data), size);

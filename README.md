@@ -175,3 +175,7 @@ source to enable publishing from main.
 ## Live Atlas preview
 
 The EVEngine build with Vulkan 1.1 and glslc includes `voxelier_live`. Keep it alongside the CLI for MCP image feedback. See the [camera and streaming guide](docs/en/usr/agent.md#live-atlas) and [example camera](examples/camera.json).
+
+## Shared world editor
+
+Run `python tools/editor.py workspace Origin --voxelier build/Release/voxelier.exe --browser` for a local session with a complete Atlas. For joint editing, start the project MCP server and ask `voxelier_editor` to open Origin instead. Open its private URL in a local browser. See [controls and revision semantics](docs/en/usr/agent.md#shared-editor).

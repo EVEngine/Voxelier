@@ -312,3 +312,21 @@ build/Release/voxelier_live.exe workspace preview --watch
 velocity 是世界坐标下每秒移动的体素数，lookahead 默认 0.8 秒。以目标点到分区的水平距离决定 radius 和 detail。距离达到 detail 和两倍 detail 时分别合并 2×2 和 4×4 的水平采样，保留高度。视锥外的预测分区仅预载。cpuBytes 和 gpuBytes 各默认 64 MiB，限制常驻网格缓存。预算不足时优先保留可见近景，limited 表示未绘制的受限分区数。工作线程、上传暂存、固定附件和驱动开销另计。heapUsage 是驱动估算值。
 
 将两个可执行文件放在同一目录，用 --projects 启动 MCP。调用 voxelier_live 时传 source、camera 对象和 follow=true。沿该来源发布 voxelier_revision 或 voxelier_atlas 后，响应附带同一相机的新 PNG。如果返回 previewError，版本已发布，可单独重试预览。
+
+## 共享世界编辑器
+
+使用包含 manifest.json 和 assets 的完整 Atlas 快照。仅有渲染分页的预览包缺少对象信息。确保两个 Release 可执行文件同目录，并安装 Python 3.12 和 Vulkan 驱动。
+
+```powershell
+python tools/editor.py workspace Origin --voxelier build/Release/voxelier.exe --browser
+```
+
+人机协作时直接使用带 --projects 的 MCP 服务，调用 voxelier_editor，传入 {"action":"open","source":"Origin"}。在本机浏览器打开返回的专属链接。持有链接的本机用户可提交修改，请勿公开链接。另行启动的编辑器不共享会话。关闭 MCP 会结束会话，之后可用已发布的版本名重新打开。
+
+- WASD 漫游，Q/E 升降，Shift 加速，拖动主视角转向，滚轮前后移动。任一视图点击拾取，搜索实例或资产名后点击结果定位。
+- 青绿色表示选中范围，橙色表示最近一次修改前后所有变更对象的合并包围盒。Frame changes 定位变更区域。俯视和东侧视图使用透视投影，飞行时定期刷新，停下时补齐。
+- 修改独立对象的整数坐标后点击 Publish move。校验通过才发布到新版本目录。若出现 previewError，版本已写入，可单独重试预览。
+- Agent 用 state 获取当前 seq，search 按 query 查询，frames 返回主视图、俯视图、东侧视图。携带 seq 调用 locate 或 changes 定位，camera 设置 eye、target，pick 传视图 view、帧号 frame 和左上角起算的归一化 u、v，move 传选中对象 id、坐标 at 和新版本名 output。过期操作会被拒绝。同一服务内从当前版本发布的 voxelier_revision 会自动推进共享会话。
+- 三个视图各用一个常驻原生进程，网格预算分别计算。编辑器保留对象清单和拾取缓存，以目标点为中心加载 460 个体素半径内的全精度网格。浏览器接收分帧 PNG。
+
+安装 Edge、Playwright 和 MCP SDK 后，在仓库根目录执行 `python tests/editor_e2e.py build/Release/voxelier.exe workspace`。测试复制 Saltwind Origin 到临时目录，截图写入 workspace。

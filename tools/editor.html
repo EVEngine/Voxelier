@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxelier · World editor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151b;color:#e2e8ed;font:14px 'Segoe UI',sans-serif;--mint:#73efc6;--edge:#303b46}
+header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:16px 2.2%;border-bottom:1px solid var(--edge);background:#171e26}
+strong{font-size:19px;letter-spacing:-.5px}header b{color:var(--mint);font-size:23px}small,label,figcaption,footer{font:12px Consolas,monospace;color:#9aaebf}
+header span{margin-left:auto;color:var(--mint)}#source{border:1px solid #435463;padding:5px 11px;border-radius:6px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:18px;max-width:1720px;margin:20px auto;padding:0 2.2%}
+section{display:grid;grid-template-columns:2.65fr 1fr;gap:10px;align-content:start}
+figure{margin:0;position:relative;border-radius:9px;overflow:hidden;background:#1d2832;border:1px solid var(--edge);align-self:center}
+figure:first-child{grid-row:span 2;border-color:#537667}
+img{display:block;width:100%;aspect-ratio:1.5;cursor:crosshair;touch-action:none;user-select:none}
+figcaption{position:absolute;top:9px;left:9px;background:#0c1724db;padding:5px 9px;color:white;border-radius:5px;pointer-events:none}
+aside{background:#19222b;padding:17px;border:1px solid var(--edge);border-radius:9px}
+label{display:block;margin:15px 0 7px;letter-spacing:1px;text-transform:uppercase}
+input,button{font:inherit;color:inherit;background:#10171e;border:1px solid #394957;padding:9px;border-radius:6px;width:100%;min-width:0}
+button{background:var(--mint);color:#10221f;font-weight:600;cursor:pointer}
+button:disabled{opacity:.42;cursor:default}input:focus{outline:1px solid var(--mint)}
+.row input{flex:1}.row button{width:auto}
+#choices{max-height:141px;overflow:auto}
+#choices button{text-align:left;color:#cde0eb;background:#202e39;font-weight:400}
+h2{font-size:17px;margin:18px 0 3px;overflow-wrap:anywhere}
+hr{border:0;border-bottom:1px solid var(--edge);margin:19px 0}
+footer{grid-column:1/-1;line-height:1.7}kbd{color:white;background:#25323e;padding:3px 5px;border-radius:3px}
+#last{color:#ffac6b;overflow-wrap:anywhere}#error{color:#ffaaa0;overflow-wrap:anywhere}
+#stats{color:var(--mint);margin-left:auto}#legend{grid-column:1/-1;padding:6px 0;display:flex;gap:20px;align-items:center}
+@media(max-width:1300px){section{grid-template-columns:1fr 1fr}figure:first-child{grid-column:span 2;grid-row:span 1}}
+@media(max-width:800px){main{grid-template-columns:1fr}header small{display:none}}
+</style>
+<header><b>◈</b><strong>Voxelier</strong><small> / &nbsp; WORLD EDITOR</small><span id="status">Connecting…</span><div id="source">—</div></header>
+<main>
+<section>
+<figure><img id="perspective" draggable="false" alt="Free camera"><figcaption>01 &nbsp; FREE CAMERA</figcaption></figure>
+<figure><img id="plan" draggable="false" alt="Top"><figcaption>02 &nbsp; TOP</figcaption></figure>
+<figure><img id="side" draggable="false" alt="Side"><figcaption>03 &nbsp; EAST</figcaption></figure>
+<div id="legend"><small style="color:var(--mint)">■ Selection</small><small style="color:#ff9952">■ Edited area</small><small id="stats"></small></div>
+<footer><kbd>W A S D</kbd> Fly <kbd>Q E</kbd> Height <kbd>Shift</kbd> Fast <kbd>Drag</kbd> Look <kbd>Wheel</kbd> Dolly <kbd>Click</kbd> Pick</footer>
+</section>
+<aside>
+<small id="count">SCENE</small>
+<label for="query">Find object</label>
+<form class="row" id="search"><input id="query" placeholder="Name or asset" autocomplete="off" required><button>Find</button></form>
+<div id="choices"></div>
+<hr>
+<small>INSPECTOR</small>
+<h2 id="name">Nothing selected</h2>
+<small id="asset">Pick an object in any view.</small>
+<form id="move">
+<label>Position · X / Y / Z</label><div class="row"><input id="x" aria-label="X" type="number" required><input id="y" aria-label="Y" type="number" required><input id="z" aria-label="Z" type="number" required></div>
+<label for="output">New revision</label><input id="output" pattern="[a-zA-Z][a-zA-Z0-9_\-]{0,63}" required>
+<p><button id="save" disabled>Publish move</button></p>
+</form>
+<hr><small>LAST CHANGE</small><p id="last">—</p><button id="changes" disabled>Frame changes</button><div id="error" role="alert"></div>
+</aside></main>
+<script>
+const $=id=>document.getElementById(id), axes=['x','y','z'],token=location.hash.slice(1);
+let state,busy=false,draft,dirty=false,drag,keys=new Set(),refresh=false,stamp='';
+async function api(q){
+ const r=await fetch('/api',{method:'POST',headers:{'X-Session':token,'Content-Type':'application/json'},body:JSON.stringify(q)});
+ const data=await r.json();if(!r.ok)throw Error(data.error);return data;
+}
+function show(s){
+ state=s;
+ for(const [id,png] of Object.entries(s.images||{}))$(id).src='data:image/png;base64,'+png;
+ $('source').textContent=s.source;
+ $('count').textContent=s.count.toLocaleString('en-US')+' INSTANCES';
+ $('last').textContent=s.last;
+ $('changes').disabled=!s.edited;
+ $('name').textContent=s.selected||'Nothing selected';
+ $('asset').textContent=s.node?.asset||'Pick an object in any view.';
+ $('save').disabled=!s.selected;
+ const key=s.source+' / '+s.selected;
+ if(key!==stamp){
+   stamp=key;
+   axes.forEach((a,i)=>$(a).value=s.node?.at[i]??'');
+   $('output').value='Edit'+Date.now().toString(36);
+ }
+ const stat=s.stats?.perspective;
+ if(stat)$('stats').textContent=stat.visible.length+' tiles · '+Math.round(stat.ms)+' ms';
+ if(s.previewError)$('error').textContent=s.previewError;
+}
+async function act(q){
+ if(busy)return;
+ busy=true;$('status').textContent=q.action==='move'?'Validating…':'Rendering…';
+ $('error').textContent='';
+ $('save').disabled=true;
+ try{
+   const s=await api({...q,seq:state?.seq});
+   show(s);
+   if(q.action!=='camera'||!dirty)draft=structuredClone(s.camera);
+   refresh=q.action==='camera'&&!s.images?.side;
+ }catch(e){$('error').textContent=e.message;dirty=false;draft=state?.camera&&structuredClone(state.camera)}
+ finally{$('save').disabled=!state?.selected;busy=false;$('status').textContent='● Shared session'}
+}
+$('changes').onclick=()=>act({action:'changes'});
+$('search').onsubmit=async e=>{
+ e.preventDefault();const {names}=await api({action:'search',query:$('query').value});
+ $('choices').textContent=names.length?'':'No matching objects';
+ for(const id of names){
+   const b=document.createElement('button');b.textContent=id;
+   b.onclick=()=>{if(!busy){$('choices').replaceChildren();act({action:'locate',id})}};
+   $('choices').append(b);
+ }
+};
+$('move').onsubmit=e=>{e.preventDefault();if(state.selected)act({action:'move',id:state.selected,output:$('output').value,at:axes.map(a=>+$(a).value)})};
+function basis(){
+ const [x,y,z]=draft.target.map((x,i)=>x-draft.eye[i]);
+ const length=Math.hypot(x,y,z),yaw=Math.atan2(y,x);
+ return {length,yaw,pitch:Math.asin(z/length),forward:[x/length,y/length,z/length],right:[Math.sin(yaw),-Math.cos(yaw),0]};
+}
+function travel(f,r,h){
+ const {forward,right}=basis();
+ for(const a of [draft.eye,draft.target])for(let i=0;i<3;i++)a[i]+=forward[i]*f+right[i]*r+(i===2?h:0);
+ dirty=true;
+}
+for(const img of document.images){
+ img.onpointerdown=e=>{if(!draft)return;img.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,...basis()}};
+ img.onpointermove=e=>{
+  if(!drag||img.id!=='perspective')return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(Math.hypot(dx,dy)<4)return;
+  drag.moved=true;
+  const y=drag.yaw-dx*.004,p=Math.max(-1.55,Math.min(1.55,drag.pitch-dy*.004));
+  draft.target=[Math.cos(y)*Math.cos(p),Math.sin(y)*Math.cos(p),Math.sin(p)].map((v,i)=>draft.eye[i]+v*drag.length);
+  dirty=true;
+ };
+ img.onpointerup=e=>{
+   const click=drag&&!drag.moved;drag=null;
+   if(!click||busy||dirty||!state.stats?.[img.id])return;
+   const r=img.getBoundingClientRect();
+   act({action:'pick',view:img.id,frame:state.stats[img.id].frame,u:(e.clientX-r.left)/r.width,v:(e.clientY-r.top)/r.height});
+ };
+ img.onpointercancel=()=>drag=null;
+}
+$('perspective').onwheel=e=>{e.preventDefault();if(draft)travel(-Math.sign(e.deltaY)*basis().length*.1,0,0)};
+onkeydown=e=>{if(e.target.tagName!=='INPUT')keys.add(e.key.toLowerCase())};
+onkeyup=e=>keys.delete(e.key.toLowerCase());onblur=()=>{keys.clear();drag=null};
+setInterval(()=>{
+ if(!draft)return;
+ const diff=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
+ const m=[diff('w','s'),diff('d','a'),diff('e','q')];
+ if(m.some(Boolean))travel(...m.map(x=>x*(keys.has('shift')?.09:.023)*basis().length));
+ if(busy)return;
+ if(dirty){dirty=false;act({action:'camera',...draft})}
+ else if(refresh){refresh=false;act({action:'frames'})}
+},45);
+setInterval(async()=>{
+ if(busy||dirty)return;
+ try{
+  const s=await api({action:'state'});
+  if(!busy&&!dirty&&s.seq!==(state?.seq))act({action:'frames'});
+ }catch(e){$('status').textContent='Disconnected'}
+},450);
+act({action:'frames'});
+</script></html>

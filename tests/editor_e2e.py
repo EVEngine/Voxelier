@@ -1,0 +1,130 @@
+import json, sys, asyncio, shutil, tempfile, subprocess
+from pathlib import Path
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+
+async def main():
+    out = Path(sys.argv[2]).resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copytree(out / "Origin", Path(tmp) / "Origin")
+        params = StdioServerParameters(
+            **json.loads(
+                subprocess.check_output(
+                    [
+                        sys.executable,
+                        "tools/mcp_server.py",
+                        "config",
+                        "--projects",
+                        "--root",
+                        tmp,
+                        "--voxelier",
+                        str(Path(sys.argv[1]).resolve()),
+                    ]
+                )
+            )["mcpServers"]["voxelier"]
+        )
+        async with stdio_client(params) as streams, ClientSession(*streams) as c:
+            await c.initialize()
+
+            from playwright.async_api import async_playwright
+
+            async def call(action, **args):
+                result = await c.call_tool(
+                    "voxelier_editor", dict(action=action, **args)
+                )
+                assert not result.isError, str(result.content[0])[:250]
+                if action in ("open", "frames"):
+                    assert len(result.content) == 4
+                return result.structuredContent
+
+            s = await call("open", source="Origin")
+            async with async_playwright() as pw:
+                browser = await pw.chromium.launch(channel="msedge")
+                page = await browser.new_page(viewport=dict(width=1540, height=830))
+                page.on("pageerror", lambda e: print(str(e)[:200], flush=True))
+                await page.goto(s["url"])
+
+                async def until(predicate, timeout=30000):
+                    for _ in range(timeout // 100):
+                        if await page.evaluate("()=>Boolean(" + predicate + ")"):
+                            return
+                        await asyncio.sleep(0.1)
+                    raise AssertionError(
+                        (predicate, await page.locator("#error").inner_text())
+                    )
+
+                async def ready():
+                    await until(
+                        "state && !busy && !dirty && !refresh && Array.from(document.images).every(i=>i.naturalWidth===960)"
+                    )
+
+                async def shot(name):
+                    await ready()
+                    await page.screenshot(path=out / (name + ".png"))
+                    print(name, await page.locator("#source").inner_text(), flush=True)
+
+                await shot("EditorHarbor")
+                await page.keyboard.down("w")
+                await page.wait_for_timeout(230)
+                await page.keyboard.up("w")
+                await ready()
+                assert (await call("state"))["camera"]["eye"] != s["camera"]["eye"]
+                await page.fill("#query", "signal7")
+                await page.press("#query", "Enter")
+                await page.locator("#choices").get_by_text("signal7", exact=True).click(
+                    timeout=3500
+                )
+                await until("state.selected==='signal7'")
+                await ready()
+                prior = await call("state")
+                await page.locator("#perspective").click()
+                await ready()
+                picked = await call("state")
+                assert picked["seq"] > prior["seq"] and picked["selected"] == "signal7"
+                for name in ("plan", "side"):
+                    await page.locator("#" + name).click()
+                    await ready()
+                    new = await call("state")
+                    assert new["selected"] == "signal7" and new["seq"] > picked["seq"]
+                    picked = new
+                await shot("EditorPick")
+                r = await c.call_tool(
+                    "voxelier_revision",
+                    json.loads(Path("examples/atlas_east.json").read_bytes()),
+                )
+                assert not r.isError, str(r.content[0])[:220]
+                await until("state.source==='East'")
+                await page.click("#changes")
+                await shot("EditorAgent")
+                s = await call("frames")
+                assert s["node"]["at"] == [1191, 835, 1] and s["edited"]
+                stale = await c.call_tool(
+                    "voxelier_editor",
+                    dict(
+                        action="move",
+                        seq=picked["seq"],
+                        id="signal7",
+                        at=[1176, 832, 1],
+                        output="Invalid",
+                    ),
+                )
+                assert stale.isError and not (Path(tmp) / "Invalid").exists()
+                for axis, value in zip("xyz", [1176, 832, 1]):
+                    await page.fill("#" + axis, str(value))
+                await page.fill("#output", "HumanMove")
+                await page.click("#save")
+                await until(
+                    "state.source==='HumanMove'||document.querySelector('#error').textContent.length>0",
+                    timeout=90000,
+                )
+                assert not await page.locator(
+                    "#error"
+                ).inner_text(), await page.locator("#error").inner_text()
+                await shot("EditorHuman")
+                s = await call("frames")
+                assert s["source"] == "HumanMove" and s["node"]["at"] == [1176, 832, 1]
+                await browser.close()
+
+
+asyncio.run(main())

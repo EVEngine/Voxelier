@@ -168,7 +168,9 @@ struct Renderer::Impl {
     vk::ImageView views[] = {*color.view, *depth.view};
     fb = dev->createFramebufferUnique({{}, *pass, 2, views, width, height, 1});
     vk::PushConstantRange range(vk::ShaderStageFlagBits::eVertex, 0, 64);
-    layout = dev->createPipelineLayoutUnique({{}, 0, nullptr, 1, &range});
+    vk::PushConstantRange ranges[]{
+        range, {vk::ShaderStageFlagBits::eFragment, 64, 64}};
+    layout = dev->createPipelineLayoutUnique({{}, 0, nullptr, 2, ranges});
     auto vs = dev->createShaderModuleUnique({{}, sizeof(vert), vert});
     auto fs = dev->createShaderModuleUnique({{}, sizeof(frag), frag});
     vk::PipelineShaderStageCreateInfo shaders[] = {
@@ -228,7 +230,8 @@ Geometry Renderer::upload(const Mesh &mesh, uint64_t available) {
   return dst;
 }
 std::vector<unsigned char> Renderer::draw(const glm::mat4 &vp,
-                                          const std::vector<Geometry> &list) {
+                                          const std::vector<Geometry> &list,
+                                          const glm::vec4 *boxes) {
   p->begin();
   vk::ClearValue clear[] = {
       vk::ClearColorValue(std::array<float, 4>{.53f, .74f, .85f, 1}),
@@ -239,6 +242,8 @@ std::vector<unsigned char> Renderer::draw(const glm::mat4 &vp,
   p->cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *p->pipeline);
   p->cmd.pushConstants(*p->layout, vk::ShaderStageFlagBits::eVertex, 0, 64,
                        &vp);
+  p->cmd.pushConstants(*p->layout, vk::ShaderStageFlagBits::eFragment, 64, 64,
+                       boxes);
   for (auto &b : list) {
     vk::DeviceSize offset = 0;
     p->cmd.bindVertexBuffers(0, 1, &*b->buffer, &offset);
