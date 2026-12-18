@@ -383,3 +383,22 @@ python tools/rigid_replay.py workspace GuildQuay trace.json examples/effects_cam
 - collapse 可以通过 target 指向独立实例，在新版本中将其替换为碎块。也可以提供 asset 和 at 临时生成一栋建筑再拆分。chunk 为切块最大边长，默认 12 格。按网格切块后向下层施加更强的向外初速度。根据最终最高点检查高度是否至少降低 15%。该模型没有计算材料断裂或梁柱受力。
 - attempts 为 1 到 8，默认 1。休眠超时、越界、无稳定落点或坍塌高度不达标时递增种子重试。查看 placement.seed 和 retries。道路接缝上方预留四格净空，最终发布仍需通过独立接缝审计。回放必须以模拟前的版本为背景。
 - 在已有 Origin 和 GuildQuay 的工作区，用 python tests/editor_e2e.py build/Release/voxelier.exe workspace --effects 测试四组预览、发布与单独移动落木。
+
+## 定点破坏与承重关系
+
+从中世纪港口 Origin 创建 TimberQuay。对照试验使用 break_panel.json 和不同的输出名。最后一条命令需要 Edge、Playwright 和 MCP。
+
+```powershell
+$cli = "build/Release/voxelier.exe"
+python tools/world.py workspace --revision examples/quay_structure.json --voxelier $cli
+python tools/dynamics.py workspace TimberQuay examples/break_column.json --voxelier $cli --output Broken --trace chain.json
+python tools/rigid_replay.py workspace TimberQuay chain.json examples/structure_camera.json frames --voxelier $cli
+python tests/editor_e2e.py $cli workspace --structure
+```
+
+在 voxelier_editor 中用 pick 返回的 picked 世界体素坐标填写 batch.structure.hit，或勾选 Use picked voxel 以覆盖文件中的坐标。用 simulate 预览，检查 placement.structure，按构件 ID 用 effect 定位，最后 confirm 或 cancel。原版本保持不变。
+
+- members 映射 1–64 个独立实例到 role（column、wall、beam、roof）、weight（默认体素数）与 capacity（默认 1e9）。单件每轴最多 24 格，单次最多释放 64 块。未列入的场景对象作为固定环境。
+- 半径 radius 为 0–32 格。球内有体素就判整个构件失效，半径决定切除范围。请把需要独立破坏的墙段拆开建模。完全抹除构件、未命中、初始失稳和循环支撑都会报错。
+- 按实际上下接触面积分配竖向荷载，用载荷中心和支撑凸包判断倾覆。检查 supports、baseline、load、lost、reason 和 wave。每轮间隔 delay 为 1–120 个 1/120 秒步长，默认 18。direction 为水平冲量方向，strength 大于 0 且不超过 2，调节碎片初速度。
+- 先推算失效顺序，再用 Jolt 模拟分批释放、碰撞和堆积。超载构件压碎底层。此近似没有材料应力求解，飞落碎块不会触发新的承重失效。

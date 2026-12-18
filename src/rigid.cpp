@@ -76,6 +76,11 @@ Json simulate(const Json &q) {
     check(!bi.CreateAndAddBody(b, EActivation::DontActivate).IsInvalid(),
           "terrain allocation failed");
   }
+  struct Release {
+    int tick;
+    Vec3 linear, angular;
+  };
+  std::vector<Release> releases;
   std::vector<BodyID> ids;
   for (auto &v : objects) {
     auto &points = v.at("points");
@@ -101,7 +106,15 @@ Json simulate(const Json &q) {
     b.mMassPropertiesOverride.mMass = mass;
     b.mAngularDamping = .24f;
     b.mMotionQuality = EMotionQuality::LinearCast;
-    auto id = bi.CreateAndAddBody(b, EActivation::Activate);
+    int tick = v.value("releaseTick", 0);
+    check(tick >= 0 && tick <= 1200, "invalid release tick");
+    releases.push_back({tick, b.mLinearVelocity, b.mAngularVelocity});
+    if (tick) {
+      b.mMotionType = EMotionType::Kinematic;
+      b.mLinearVelocity = b.mAngularVelocity = Vec3::sZero();
+    }
+    auto id = bi.CreateAndAddBody(b, tick ? EActivation::DontActivate
+                                          : EActivation::Activate);
     check(!id.IsInvalid(), "body allocation failed");
     ids.push_back(id);
   }
@@ -126,10 +139,20 @@ Json simulate(const Json &q) {
   int tick = 0;
   std::vector<float> rotation(ids.size()), slide(ids.size());
   for (; tick < 2400;) {
+    bool pending = false;
+    for (size_t i = 0; i < ids.size(); ++i) {
+      const auto &release = releases[i];
+      if (release.tick > tick)
+        pending = true;
+      if (tick && release.tick == tick) {
+        bi.SetMotionType(ids[i], EMotionType::Dynamic, EActivation::Activate);
+        bi.SetLinearAndAngularVelocity(ids[i], release.linear, release.angular);
+      }
+    }
     check(sys.Update(1.f / 120, 1, &temp, &jobs) == EPhysicsUpdateError::None,
           "Jolt capacity exceeded");
     ++tick;
-    bool active = false;
+    bool active = pending;
     for (size_t i = 0; i < ids.size(); ++i) {
       auto id = ids[i];
       active |= bi.IsActive(id);

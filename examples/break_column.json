@@ -1,0 +1,58 @@
+{
+  "area": [
+    472,
+    466,
+    128,
+    128
+  ],
+  "library": "Damage",
+  "seed": 3,
+  "attempts": 6,
+  "structure": {
+    "members": {
+      "WestPost": {
+        "role": "column",
+        "capacity": 320
+      },
+      "CenterPost": {
+        "role": "column",
+        "capacity": 320
+      },
+      "EastPost": {
+        "role": "column",
+        "capacity": 320
+      },
+      "FrontBeam": {
+        "role": "beam"
+      },
+      "RearBeam": {
+        "role": "beam"
+      },
+      "RearWall": {
+        "role": "wall"
+      },
+      "WestRoof": {
+        "role": "roof"
+      },
+      "MidRoof": {
+        "role": "roof"
+      },
+      "EastRoof": {
+        "role": "roof"
+      },
+      "WestPanel": {
+        "role": "wall"
+      },
+      "EastPanel": {
+        "role": "wall"
+      }
+    },
+    "hit": [
+      536,
+      521,
+      10
+    ],
+    "radius": 2,
+    "delay": 18
+  }
+}

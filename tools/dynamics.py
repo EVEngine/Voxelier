@@ -207,7 +207,7 @@ def simulate(sc, cli, batch):
     require(
         type(attempts) == int
         and 1 <= attempts <= 8
-        and ("effects" in batch or attempts == 1),
+        and ("effects" in batch or "structure" in batch or attempts == 1),
         "expected 1..8 effect attempts",
     )
     failures = []
@@ -215,7 +215,7 @@ def simulate(sc, cli, batch):
         try:
             candidate = batch if not i else dict(batch, seed=batch.get("seed", 0) + i)
             report, patch, frames = solve(sc, cli, candidate)
-            if "effects" in batch:
+            if "effects" in batch or "structure" in batch:
                 report["retries"] = failures
             return report, patch, frames
         except Unsettled as exc:
@@ -232,7 +232,14 @@ def solve(sc, cli, batch):
     )
     models = {}
     removed = []
-    if "effects" in batch:
+    if "structure" in batch:
+        import structure
+
+        require(
+            "effects" not in batch and "bodies" not in batch, "choose one batch type"
+        )
+        specs, models, removed, graph = structure.expand(sc, batch, model, terrain)
+    elif "effects" in batch:
         from effects import expand
 
         require("bodies" not in batch, "choose bodies or effects")
@@ -241,7 +248,7 @@ def solve(sc, cli, batch):
         specs = batch["bodies"]
     require(isinstance(specs, list) and 1 <= len(specs) <= 64, "expected 1..64 bodies")
     prefix = world.ident(batch["library"])
-    clearance = {} if "effects" in batch else None
+    clearance = {} if ("effects" in batch or "structure" in batch) else None
     grid, blocked = terrain(sc, region, removed, clearance)
     static = boxes(grid)
     static.append([[(l + r) / 2, (b + t) / 2, -0.5], [r - l, t - b, 1]])
@@ -290,6 +297,7 @@ def solve(sc, cli, batch):
             dict(
                 center=[(a + h) / 2 for a, h in zip(at, end)],
                 points=hull(m),
+                releaseTick=item.get("releaseTick", 0) if "structure" in batch else 0,
                 velocity=item.get("velocity", [0] * 3),
                 spin=item.get("spin", [0] * 3),
                 mass=item.get("mass", 10),
@@ -401,6 +409,21 @@ def solve(sc, cli, batch):
             raise Unsettled(str(exc)) from exc
         run["seed"] = batch.get("seed", 0)
         run["removed"] = removed
+    if "structure" in batch:
+        run.update(
+            seed=batch.get("seed", 0),
+            removed=removed,
+            structure=graph,
+            hit=batch["structure"]["hit"],
+            effects=[
+                dict(
+                    id=name,
+                    kind=name,
+                    members=[s["id"] for s in specs if s["effect"] == name],
+                )
+                for name in removed
+            ],
+        )
     patch = dict(area=batch["area"], libraries={prefix: assets}, put=put)
     if removed:
         patch["remove"] = removed

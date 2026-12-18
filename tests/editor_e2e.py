@@ -7,7 +7,11 @@ from mcp.client.stdio import stdio_client
 async def main():
     out = Path(sys.argv[2]).resolve()
     with tempfile.TemporaryDirectory() as tmp:
-        source = "GuildQuay" if "--effects" in sys.argv else "Origin"
+        source = (
+            "TimberQuay"
+            if "--structure" in sys.argv
+            else "GuildQuay" if "--effects" in sys.argv else "Origin"
+        )
         shutil.copytree(out / "Origin", Path(tmp) / "Origin")
         if source != "Origin":
             shutil.copytree(out / source, Path(tmp) / source)
@@ -67,6 +71,75 @@ async def main():
                     await page.screenshot(path=out / (name + ".png"))
                     print(name, await page.locator("#source").inner_text(), flush=True)
 
+                if "--structure" in sys.argv:
+                    s = await call(
+                        "camera",
+                        seq=s["seq"],
+                        eye=[536.5, 508, 10.5],
+                        target=[536.5, 521, 10.5],
+                    )
+                    await until("state.seq==" + str(s["seq"]))
+                    await ready()
+                    await page.locator("#perspective").click()
+                    await until("state.selected==='CenterPost'")
+                    await ready()
+                    s = await call("state")
+                    assert s["picked"] == [536, 520, 10], s["picked"]
+                    for mode in ("panel", "column"):
+                        batch = json.loads(
+                            Path(f"examples/break_{mode}.json").read_bytes()
+                        )
+                        s = await call(
+                            "simulate", seq=s["seq"], batch=batch, output="After"
+                        )
+                        p = s["placement"]
+                        g = p["structure"]
+                        assert (
+                            p["dynamicContacts"] and not (Path(tmp) / "After").exists()
+                        )
+                        await until("state.seq==" + str(s["seq"]))
+                        await shot(mode + "Preview")
+                        if mode == "panel":
+                            assert p["removed"] == ["WestPanel"]
+                            s = await call("cancel", seq=s["seq"])
+                            await until("!state.placement")
+                    for i, (name, reason) in enumerate(
+                        zip(
+                            ["CenterPost", "WestPost", "FrontBeam", "MidRoof"],
+                            ["impact", "overload", "unsupported", "tipping"],
+                        )
+                    ):
+                        assert g[name]["wave"] == i and g[name]["reason"] == reason
+                    assert g["WestPost"]["baseline"] < 320 < g["WestPost"]["load"]
+                    assert len(p["removed"]) == 7
+                    s = await call("effect", seq=s["seq"], id="FrontBeam")
+                    await until("state.seq==" + str(s["seq"]))
+                    await ready()
+                    await page.click("#confirm")
+                    await until("state.source==='After'")
+                    sys.path.insert(0, str(Path("tools").resolve()))
+                    from editor import Scene
+                    import placement
+
+                    old = Scene(Path(tmp), source)
+                    new = Scene(Path(tmp), "After")
+                    assert set(old.nodes) - set(new.nodes) == set(p["removed"])
+                    assert all(
+                        old.nodes[n] == new.nodes[n]
+                        for n in old.nodes
+                        if n not in p["removed"]
+                    )
+                    assert (
+                        json.loads((new.folder / "seams.json").read_bytes())["lost"]
+                        == 0
+                    )
+                    for item in p["bodies"]:
+                        assert (
+                            placement.plan(new, item["id"], item["at"])[0]["fall"] == 0
+                        )
+                    print("Confirmed", len(p["bodies"]))
+                    await browser.close()
+                    return
                 if "--effects" in sys.argv:
                     batch = json.loads(
                         Path("examples/harbor_effects.json").read_bytes()

@@ -19,7 +19,14 @@ from world_formats import vox_scene
 def replay(scene, trace, cam, cli, out):
     frames = trace["frames"]
     batch = trace["batch"]
-    if "effects" in batch:
+    if "structure" in batch:
+        import structure
+        from dynamics import terrain
+
+        bodies, sources, removed, _ = structure.expand(
+            scene, dict(batch, seed=trace["report"]["seed"]), model, terrain
+        )
+    elif "effects" in batch:
         from effects import expand
 
         bodies, sources, removed = expand(
@@ -38,6 +45,13 @@ def replay(scene, trace, cam, cli, out):
     catalog = json.loads(atlas.readfile(scene.folder / "atlas.json"))
     height = catalog["size"][2]
     out.mkdir(parents=True, exist_ok=False)
+    if "structure" in batch:
+        original = View(scene.folder.parent, cli)
+        try:
+            png, _ = original.render(dict(cam, atlas=scene.name, tick=0))
+            (out / "before.png").write_bytes(base64.b64decode(png))
+        finally:
+            original.close()
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / "Replay"
         folder.mkdir()

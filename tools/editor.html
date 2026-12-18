@@ -60,6 +60,7 @@ footer{grid-column:1/-1;line-height:1.7}kbd{color:white;background:#25323e;paddi
 </div>
 <details id="batchPanel"><summary style="cursor:pointer;color:var(--mint)">Jolt · Scene effects &amp; batches</summary>
 <label for="batch">Load effects or body JSON</label>
+<label><input type="checkbox" id="strike"> Use picked voxel for structure <span id="cell"></span></label>
 <input type="file" id="batch" accept=".json">
 <p><button id="simulate" disabled>Simulate &amp; preview</button></p>
 </details>
@@ -93,11 +94,17 @@ function show(s){
  $('move').hidden=$('gravity').hidden=!!p;
  $('changes').disabled=!!p||!s.edited;
  $('drop').disabled=!s.selected;
+ $('cell').textContent=s.picked?.join(', ')||'';
  $('effects').replaceChildren();
  if(p?.effects){
    for(const group of [...p.effects,null]){
      const button=document.createElement('button');
      button.textContent=group?group.kind+' · '+group.members.length:'All effects';
+     if(group && p.structure){
+       const m=p.structure[group.id];
+       button.textContent='#'+m.wave+' '+group.id+' · '+m.reason;
+       button.title='Load '+m.baseline.toFixed(1)+' → '+m.load.toFixed(1)+' / '+m.capacity+' · lost '+m.lost.join(', ');
+     }
      button.style.cssText='font-size:12px;background:#263947;color:#a3f1dd;text-transform:capitalize;';
      button.onclick=()=>act({action:'effect',id:group?.id});
      if(!group)button.style.gridColumn='1/-1';
@@ -110,7 +117,7 @@ function show(s){
      $('name').textContent=p.bodies.length+' rigid bodies';
      $('asset').textContent='120 Hz · '+p.staticBoxes+' static boxes';
      $('landing').textContent=p.author+' → '+p.output+'\n'+p.seconds.toFixed(2)+' s · '+p.ticks+' steps\n'+p.dynamicContacts+' body contact events\n'+p.bodies.filter(b=>b.adjustment.some(Boolean)||b.phase.some(Boolean)).length+' grid corrections';
-     if(p.effects)$('landing').textContent+='\nSeed '+p.seed+' · '+p.retries.length+' retries'+(p.removed.length?'\nReplaces '+p.removed.join(', '):'');
+     if(p.effects)$('landing').textContent+='\nSeed '+p.seed+' · '+p.retries.length+' retries'+(p.structure?'\nHit '+p.hit.join(', '):p.removed.length?'\nReplaces '+p.removed.join(', '):'');
    }else{
    $('name').textContent=p.id;
    $('landing').textContent=p.author+' → '+p.output+'\nLanded at '+p.at.join(', ')+'\nFall '+p.fall+' voxels · '+p.contacts+'/'+p.footprint+' contacts\nStability margin '+p.margin.toFixed(2)+' voxels\nOn '+p.supports.join(', ');
@@ -146,6 +153,10 @@ $('simulate').onclick=async()=>{
  if(!$('output').reportValidity())return;
  try{
    const batch=JSON.parse(await $('batch').files[0].text());
+   if(batch.structure && $('strike').checked){
+     if(!state.picked)throw Error('Pick a structural voxel first');
+     batch.structure.hit=state.picked;
+   }
    await act({action:'simulate',batch,output:$('output').value});
  }catch(e){$('error').textContent=e.message}
 };

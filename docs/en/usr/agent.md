@@ -379,3 +379,22 @@ Open GuildQuay and load harbor_effects.json in the Jolt panel. For MCP pass the 
 - collapse replaces a standalone target with pieces in the new snapshot. Pass asset and at instead to instantiate a temporary building. The chunk limit defaults to 12 voxels per axis. Lower fragments receive a stronger outward velocity. The final top must fall by at least 15% of the initial height. This is pre-fractured rigid geometry without stress or material failure analysis.
 - attempts defaults to 1 and accepts up to 8. Sleep timeout, boundary escape, unstable baking or insufficient collapse can trigger a retry with the next seed. Inspect placement.seed and retries. Four cells above road boundary treads remain clear. Publication still audits all seams. Replay against the source snapshot.
 - With Origin and GuildQuay available run python tests/editor_e2e.py build/Release/voxelier.exe workspace --effects to test group previews, publication and an independent timber edit.
+
+## Point damage and load paths
+
+Start from the medieval harbor Origin. Compare break_panel.json with a fresh output name. The last command requires Edge, Playwright and MCP.
+
+```powershell
+$cli = "build/Release/voxelier.exe"
+python tools/world.py workspace --revision examples/quay_structure.json --voxelier $cli
+python tools/dynamics.py workspace TimberQuay examples/break_column.json --voxelier $cli --output Broken --trace chain.json
+python tools/rigid_replay.py workspace TimberQuay chain.json examples/structure_camera.json frames --voxelier $cli
+python tests/editor_e2e.py $cli workspace --structure
+```
+
+Use the picked world cell from voxelier_editor pick as batch.structure.hit or check Use picked voxel to override the JSON point. Run simulate, inspect placement.structure, focus with effect by member ID, then confirm or cancel. The source remains intact.
+
+- Map 1–64 standalone instance IDs in members to role (column, wall, beam, roof), weight (default voxel count) and capacity (default 1e9). Limit each axis to 24 cells and the batch to 64 fragments. Unlisted objects remain fixed.
+- A sphere of radius 0–32 removes intersecting cells and retires each touched member from the bearing graph. Model independently breakable wall sections separately. Whole-member erasure, misses, initial instability and cyclic contacts are rejected.
+- Vertical reactions follow contact area. The resultant load center must stay inside the support hull. Inspect supports, baseline, load, lost, reason and wave. Set delay to 1–120 ticks at 120 Hz (default 18), horizontal direction and ejection strength in (0,2].
+- Failure waves are computed before Jolt handles timed release, collisions and settling. Overload crushes the bottom course. This approximation omits material stress and secondary structural damage from debris impacts.

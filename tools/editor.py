@@ -114,7 +114,7 @@ class Scene:
             cells[(k * y + j) * x + i] = 1
         return cells, x, y
 
-    def pick(self, cam, visible, u, v):
+    def pick(self, cam, visible, u, v, with_cell=False):
         eye = cam["eye"]
         d = ray(cam, u, v)
         hits = []
@@ -123,7 +123,7 @@ class Scene:
             if pair:
                 hits.append((*pair, name))
         best = 50000
-        chosen = None
+        chosen = cell = None
         for start, end, key in sorted(hits):
             if start >= best:
                 break
@@ -138,7 +138,7 @@ class Scene:
                     obj["turns"]
                 ]
                 if f"{p[0]//128}_{p[1]//128}" in visible and cells[(k * h + y) * w + x]:
-                    chosen, best = key, t
+                    chosen, best, cell = key, t, p
                     break
                 t = max(
                     t + 1e-7,
@@ -148,7 +148,7 @@ class Scene:
                         if abs(b) > 1e-10
                     ),
                 )
-        return chosen
+        return (chosen, cell) if with_cell else chosen
 
 
 class View:
@@ -192,7 +192,7 @@ class Session:
         self.root = root.resolve()
         self.cli = cli.resolve()
         self.lock = threading.RLock()
-        self.scene = self.server = self.selected = self.edited = None
+        self.picked = self.scene = self.server = self.selected = self.edited = None
         self.views = {}
         self.preview = None
         self.seq = 0
@@ -334,6 +334,7 @@ class Session:
             placement=self.report if self.preview else None,
             source=self.scene.name,
             selected=self.selected,
+            picked=self.picked,
             node=obj,
             camera=self.cam,
             edited=self.edited,
@@ -393,6 +394,7 @@ class Session:
                     self.edited = union(self.edited, box) if self.edited else box
         self.scene.cells.cache_clear()
         self.scene = new
+        self.picked = None
         if self.selected not in new.nodes:
             self.selected = None
         self.seq += 1
@@ -460,11 +462,12 @@ class Session:
                         and v.report["frame"] == q["frame"],
                         "refresh this view",
                     )
-                    self.selected = sc.pick(
-                        v.key, set(v.report["visible"]), q["u"], q["v"]
+                    self.selected, self.picked = sc.pick(
+                        v.key, set(v.report["visible"]), q["u"], q["v"], True
                     )
                 elif op == "locate":
                     require(q["id"] in sc.nodes, "unknown instance")
+                    self.picked = None
                     self.selected = q["id"]
                     self.focus(sc.boxes[self.selected])
                 elif op == "changes":

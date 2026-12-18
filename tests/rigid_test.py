@@ -26,6 +26,11 @@ def run(*objects):
     return json.loads(data)
 
 
+delayed = run(dict(cube(10), releaseTick=24))
+assert all(
+    abs(f["poses"][0][2] - 10) < 0.001 for f in delayed["frames"] if f["tick"] <= 24
+)
+assert abs(delayed["frames"][-1]["poses"][0][2] - 2) < 0.15
 stack = run(cube(6), cube(15))
 assert stack["dynamicContacts"] and stack["backend"] == "Jolt"
 assert stack["ticks"] == stack["frames"][-1]["tick"]
