@@ -107,6 +107,19 @@ python tools/world.py reserve/scene.json delta --nature examples/biomes.json --r
 - 相对 area 原点，水平位置、半径、洞长和沙滩宽度以 4×4 体素格计。lakes 的 level 为水位，fall 为瀑布落差。caves 从 entrance 向正 Y 延伸 length 格，clearance 控制净高。垂直单位为体素。湖泊与洞穴需要留出边界和互不重叠的空间。水体是静态几何。
 - 设置 plants.count 开启散布。biomes.density 按群系设置候选点通过率（0–100），species 可缩小各群系的资源列表，例如 `{"desert":["cactus","megalith"]}`。间距和地形会限制实际数量。查看 report.json 的 nature.plants 和 nature.biomes 获取实际放置数、覆盖格数、水体连通和洞穴检查结果。
 
+### 侵蚀、水系与自动选址
+
+```sh
+python tools/world.py delta/scene.json reach --nature examples/evolution.json --reuse delta --voxelier ./voxelier
+```
+
+在 MCP 的 landscape.biomes.evolution 中使用相同参数。区域至少 32×32 体素，低 Y 侧三行格子为海。自动水系不能与手绘 river、lakes 或 caves 同用。只分析新区域，已有实例仍参与最终碰撞检查。
+
+- iterations（0–20）控制降雨侵蚀轮数。每轮根据四邻域排水方向、坡降和上游汇水量搬运泥沙。catchment 指成河所需的上游格数，每格 4×4 体素。过高会导致无水系并返回错误。洼地按溢流高度蓄水，导出为静态模型。
+- blend（0–5 格）按邻域占比随机混合群系，0 为硬边界。plants.count 先分配乔木和林下层，再用地表资源补足，三层共享占地限制。
+- sites 可选 town、farm、port，依次优先为港口、聚落、农田寻找互不覆盖的地块。港口要求临海，农田要求近水且至少半数为草甸或森林。无合适地块时生成失败。示例放置小型建筑组，不自动接路。
+- report.json 中的 nature.evolution 包含泥沙收支、排水边 edges、各层数量和 sites。at 为世界体素坐标，land 为用地矩形，grade 为平整前高差，waterDistance 以格为单位，earthwork 为各格高度改变量绝对值之和。
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

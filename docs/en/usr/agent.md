@@ -105,6 +105,19 @@ python tools/world.py reserve/scene.json delta --nature examples/biomes.json --r
 - Measure XY coordinates from the area origin in 4×4 voxel cells. Radii, cave length and beachDepth also use cells. Set lakes[].level and optional fall in voxels for static water. Caves extend from entrance along positive Y with clearance in voxels. Leave space around features and keep their footprints separate.
 - Enable scattering with plants.count. Set biomes.density by habitat (0–100 percent per candidate) and narrow biomes.species with e.g. `{"desert":["cactus","megalith"]}`. Spacing and terrain can reduce placement. See nature.plants and nature.biomes in report.json for actual totals, cell coverage, water connectivity and cave checks.
 
+### Erosion, drainage and siting
+
+```sh
+python tools/world.py delta/scene.json reach --nature examples/evolution.json --reuse delta --voxelier ./voxelier
+```
+
+MCP accepts the same landscape.biomes.evolution object. Use at least 32×32 voxels. The first three rows along low Y form the sea. Omit manual river, lakes and caves. Planning uses the new area only. Final collision checks include the source scene.
+
+- iterations (0–20) sets rainfall passes. Four-neighbor drainage, slope and upstream area determine sediment transport. catchment sets the minimum contributing area in 4×4 cells. An excessive threshold fails if no stream forms. Ponds fill to spill levels and export as static geometry.
+- blend (0–5 cells) samples nearby habitat proportions. Zero preserves boundaries. With plants.count, canopy and understory get first choice, then ground resources fill remaining space. Layers share footprint exclusions.
+- Optional sites select port, town and farm in that priority order. Ports require the coast. Farms need nearby water and at least half meadow or forest. Unsuitable terrain fails generation. Small structures are placed without road connections.
+- See nature.evolution in report.json for sediment totals, drainage edges, layers and sites. Each site records world voxel coordinates (at), land rectangle, original height range (grade), waterDistance in cells and earthwork in summed absolute cell height changes.
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

@@ -145,6 +145,7 @@ def generate(doc, req, ident, existing=None):
             "species",
             "lakes",
             "caves",
+            "evolution",
         },
         "mountains": {"peaks", "height", "snow"},
         "river": {"mouth", "drop", "radius"},
@@ -159,9 +160,14 @@ def generate(doc, req, ident, existing=None):
     created = set()
     counts = Counter()
 
+    aliases = {}
+
     def place(key, spec, x, y, z, kind):
         label = ident(name + "_" + key)
-        if label not in created:
+        if "evolution" in req.get("biomes", {}) and key not in aliases:
+            aliases[key] = next((k for k, old in assets.items() if old == spec), label)
+        label = aliases.get(key, label)
+        if label not in created and not (key in aliases and assets.get(label) == spec):
             check(label not in assets, "asset already exists " + label)
             assets[label] = spec
             created.add(label)
@@ -502,7 +508,9 @@ def generate(doc, req, ident, existing=None):
 
 def verify(summary, placed, models, columns):
     if "biomes" in summary:
-        biomes.verify(summary["biomes"], placed, models, columns)
+        biomes.verify(
+            summary["biomes"], placed, models, columns, summary.get("evolution")
+        )
     if "river" not in summary:
         return
     river = summary["river"]

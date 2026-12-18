@@ -476,6 +476,31 @@ def habitat(root):
     fails(lambda: build(lakes=[dict(center=[0, 0], radius=[4, 3])]), "feature outside")
 
 
+def watershed():
+    cfg = json.loads((repo / "examples/evolution.json").read_bytes())
+
+    def run(**params):
+        b = dict(cfg["biomes"], evolution={**cfg["biomes"]["evolution"], **params})
+        return w.nature.generate({}, dict(cfg, biomes=b), w.ident)[1]["evolution"]
+
+    e = run()
+    assert e == run()
+    assert e["eroded"] == e["deposited"] + e["exported"] and e["deposited"] > 0
+    assert run(iterations=0, sites=[])["eroded"] == 0
+    assert e["transitionCells"] > run(blend=0, sites=[])["transitionCells"] == 0
+    assert all(e["layers"][k] > 0 for k in ("ground", "understory", "canopy"))
+    links = {tuple(p): tuple(q) for p, q in e["edges"]}
+    for p in links:
+        seen = set()
+        while p in links:
+            assert p not in seen and p[2] >= links[p][2]
+            seen.add(p)
+            p = links[p]
+        assert p[1] == cfg["area"][1] + 10 and p[2] == 0
+    fails(lambda: run(sites=["farm", "farm"]), "invalid settlement")
+    fails(lambda: run(catchment=1440), "no drainage")
+
+
 def harbor(root):
     scene = root / "port.json"
     subprocess.run([sys.executable, repo / "examples/harbor.py", scene], check=True)
@@ -620,6 +645,25 @@ def harbor(root):
     latest = readback(delta)["instances"]
     assert all(latest[k] == v for k, v in after.items())
     print("Saltwind biomes", b["coverage"], eco["plants"])
+    reach = root / "reach"
+    cfg = json.loads((repo / "examples/evolution.json").read_bytes())
+    result = w.assemble(
+        cli,
+        root,
+        json.loads((delta / "scene.json").read_bytes()),
+        reach,
+        delta,
+        landscape=cfg,
+    )
+    assert not result["issues"] and result["reused"] == enriched["assets"]
+    final = readback(reach)["instances"]
+    assert all(final[k] == v for k, v in latest.items())
+    info = result["nature"]["evolution"]
+    assert set(info["sites"]) == {"town", "port", "farm"}
+    for site in info["sites"].values():
+        assert final[site["instance"]]["at"] == site["at"]
+    assert info["verified"] and info["mouths"] and info["basinCells"]
+    print("Saltwind watershed", len(info["edges"]), info["layers"])
     island, routes = root / "island.json", root / "routes.json"
     subprocess.run(
         [
@@ -673,5 +717,6 @@ with tempfile.TemporaryDirectory() as tmp:
     disconnected_crossing(Path(tmp))
     landscape(Path(tmp))
     habitat(Path(tmp))
+    watershed()
     if "--harbor" in sys.argv:
         harbor(Path(tmp))

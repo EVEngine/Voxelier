@@ -1,5 +1,6 @@
 """Four-cell biome raster, shared rock strata and feature-specific material checks."""
 
+import evolution
 from collections import Counter, defaultdict
 from math import sin, cos
 from random import Random
@@ -339,6 +340,29 @@ def generate(req, heights, wet, summary, place, make, flora, integer):
                 ]
             )
             heights[p] = max(lower, min(z, low + (3 if types[p] == "desert" else 4)))
+    eco = None
+    if "evolution" in cfg:
+        require(
+            not (wet or lakes or caves),
+            "automatic drainage requires unmodified terrain",
+        )
+        opts = cfg["evolution"]
+        eco = summary["evolution"] = evolution.evolve(
+            heights, types, water, reserve, opts, seed, integer
+        )
+        eco["sites"] = evolution.settle(
+            heights, types, water, reserve, opts.get("sites", []), place, make, x0, y0
+        )
+        eco["edges"] = []
+        for (i, j), (u, v) in eco.pop("channels"):
+            z = heights[u, v]
+            spill[i, j] = z
+            eco["edges"].append(
+                [
+                    [x0 + i * 4 + 2, y0 + j * 4 + 2, heights[i, j]],
+                    [x0 + u * 4 + 2, y0 + v * 4 + 2, z],
+                ]
+            )
     summary["peak"] = max(heights.values())
     report = summary["biomes"] = dict(
         coverage=Counter(types.values()),
@@ -404,9 +428,11 @@ def generate(req, heights, wet, summary, place, make, flora, integer):
                     ]
                 )
         if layer != "terrain":
-            c = {"marsh": 34, "water": 12, "lake": 12, "cascade": 13}[layer]
+            c = {"stream": 12, "marsh": 34, "water": 12, "lake": 12, "cascade": 13}[
+                layer
+            ]
             spans.append([x, y, bottom, x + 3, y + 3, z, c])
-            if p in spill:
+            if p in spill and layer != "stream":
                 for u in range(4):
                     spans.append([x + u, y, bottom, x + u, y, z, 13 if u % 3 else 12])
                     for k in range(bottom + 1, z, 7):
@@ -444,7 +470,7 @@ def generate(req, heights, wet, summary, place, make, flora, integer):
     report["liquids"] = []
     for (i, j, k), boxes in chunks.items():
         node = place(f"{k}_{i}_{j}", make(boxes), 128 * i, 128 * j, 0, k)
-        if k in ("lake", "cascade"):
+        if k in ("lake", "cascade", "stream"):
             report["liquids"].append(node)
     if "plants" not in req:
         return 0
@@ -467,8 +493,31 @@ def generate(req, heights, wet, summary, place, make, flora, integer):
     for kind in ("megalith", "palm", "willow", "deadwood", "mushroom"):
         if kind in available:
             priority.extend((p, kind) for p in candidates if kind in choices[types[p]])
-    for (i, j), preferred in priority + [(p, None) for p in candidates]:
-        if preferred and summary["counts"][preferred] >= min(3, count // 12):
+    attempts = priority + [(p, None) for p in candidates]
+    if eco:
+        attempts = []
+        strata = {
+            "canopy": ("oak", "birch", "maple", "fir", "palm", "willow"),
+            "understory": ("shrub", "deadwood", "cactus", "reeds"),
+            "ground": ("flowers", "mushroom", "boulder", "megalith"),
+        }
+        for layer, kinds in strata.items():
+            for p in candidates:
+                options = [
+                    s for s in choices[types[p]] if s in available and s in kinds
+                ]
+                if options:
+                    attempts.append((p, rng.choice(options)))
+    for (i, j), preferred in attempts:
+        if eco:
+            layer = next(key for key, val in strata.items() if preferred in val)
+            if layer != "ground" and eco["layers"][layer] >= max(1, count // 3):
+                continue
+        if (
+            not eco
+            and preferred
+            and summary["counts"][preferred] >= min(3, count // 12)
+        ):
             continue
         if total >= count:
             break
@@ -513,6 +562,8 @@ def generate(req, heights, wet, summary, place, make, flora, integer):
             for v in range((y + Y) // 4, (y + V) // 4 + 1)
         ):
             continue
+        if eco:
+            eco["layers"][layer] += 1
         occupied.update(cells)
         place(kind + str(variant), spec, x, y, z, kind)
         report["resources"].setdefault(k, Counter())[kind] += 1
@@ -522,7 +573,7 @@ def generate(req, heights, wet, summary, place, make, flora, integer):
     return canopy
 
 
-def verify(report, placed, models, columns):
+def verify(report, placed, models, columns, eco=None):
     cache = {}
     water = {}
     for name in report["liquids"]:
@@ -530,6 +581,21 @@ def verify(report, placed, models, columns):
         x, y, z = node["at"]
         for (u, v), bits in columns(models, cache, node["asset"], 0).items():
             water[x + u, y + v] = bits << z
+    if eco:
+        for (x, y, z), (u, v, w) in eco["edges"]:
+            mask = ((1 << (z - w + 1)) - 1) << w
+            require(
+                z >= w
+                and abs(u - x) + abs(v - y) == 4
+                and all(
+                    water.get((x + (u - x) * t // 4, y + (v - y) * t // 4), 0)
+                    & (1 << w)
+                    for t in range(5)
+                )
+                and water[x, y] & mask == mask,
+                "broken drainage",
+            )
+        eco["verified"] = True
     for lake in report["lakes"]:
         x, y, z = lake["center"]
         require(water[x, y] & (1 << z), "missing lake")
