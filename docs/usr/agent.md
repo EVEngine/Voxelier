@@ -295,3 +295,20 @@ vx.planter(7,4,0,8,42);
 ```
 
 可信脚本可直接调用 vx.house、vx.tree、vx.pine、vx.table、vx.bench、vx.lamp、vx.planter。前三个参数为原点，后续位置参数对应 catalog 的 args。花箱最后一个参数是 0–65535 的种子。库源文件位于 stdlib/voxelier.nut，构建时嵌入。
+
+## Atlas 实时预览
+
+准备包含 Union/atlas.json 和 regions 的 workspace。需要 EVEngine 构建、glslc 和 Vulkan 1.1 设备。
+
+```powershell
+cmake --build build --config Release --target voxelier_live
+New-Item -ItemType Directory -Force preview
+Copy-Item examples/camera.json,examples/live.html preview
+build/Release/voxelier_live.exe workspace preview --watch
+```
+
+打开 preview/live.html，修改 camera.json 的 atlas、eye 和 target。坐标以体素为单位，Z 向上。监听器每 100 毫秒检查相机和清单。先写分页，最后原子发布带新 SHA-256 的清单。仅替换 VOX 不会触发更新。也可以去掉 --watch，每行输入一个 JSON 请求，读取一行统计和 preview/frame.png。settle=false 时重复请求直到 pending 为零。监听模式会主动重复。
+
+velocity 是世界坐标下每秒移动的体素数，lookahead 默认 0.8 秒。以目标点到分区的水平距离决定 radius 和 detail。距离达到 detail 和两倍 detail 时分别合并 2×2 和 4×4 的水平采样，保留高度。视锥外的预测分区仅预载。cpuBytes 和 gpuBytes 各默认 64 MiB，限制常驻网格缓存。预算不足时优先保留可见近景，limited 表示未绘制的受限分区数。工作线程、上传暂存、固定附件和驱动开销另计。heapUsage 是驱动估算值。
+
+将两个可执行文件放在同一目录，用 --projects 启动 MCP。调用 voxelier_live 时传 source、camera 对象和 follow=true。沿该来源发布 voxelier_revision 或 voxelier_atlas 后，响应附带同一相机的新 PNG。如果返回 previewError，版本已发布，可单独重试预览。

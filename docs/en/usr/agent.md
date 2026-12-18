@@ -293,3 +293,22 @@ vx.planter(7,4,0,8,42);
 ```
 
 Trusted scripts have vx.house, vx.tree, vx.pine, vx.table, vx.bench, vx.lamp and vx.planter. Pass the origin first, then the positional args from the catalog. The last planter argument is a seed from 0 through 65535. The build embeds stdlib/voxelier.nut.
+
+## Live Atlas
+
+Prepare workspace/Union with atlas.json and regions. Build with EVEngine, glslc and a Vulkan 1.1 device.
+
+```powershell
+cmake --build build --config Release --target voxelier_live
+New-Item -ItemType Directory -Force preview
+Copy-Item examples/camera.json,examples/live.html preview
+build/Release/voxelier_live.exe workspace preview --watch
+```
+
+Open preview/live.html. Edit atlas, eye and target in camera.json (Z up, voxel units). Watch checks both camera and manifest every 100 ms. Publish pages first and atomically replace atlas.json with updated hashes last. Without --watch, send one JSON camera per line and read one report plus preview/frame.png. Repeat settle=false requests until pending reaches zero. Watch repeats automatically.
+
+Supply velocity in voxels per second and lookahead in seconds (default 0.8). Horizontal distance from target to tile controls radius and detail. At detail and twice detail, LOD combines 2×2 and 4×4 horizontal samples while retaining elevation. Predicted tiles outside the view only warm the cache. cpuBytes and gpuBytes each default to 64 MiB of resident mesh data. Near visible tiles have priority. Check limited for skipped tiles. Worker scratch, staging, fixed targets and driver overhead are separate. heapUsage is a driver estimate when available. Vulkan waits for uploads and readback before publishing the offscreen frame.
+
+Keep the CLI and live binary together. With MCP --projects, call voxelier_live with source, camera and follow=true. Subsequent voxelier_revision or voxelier_atlas publications from this source advance the camera to the new revision and return a PNG. On previewError the revision already exists. Retry the preview alone.
+
+For GPU CTest enable VOXELIER_TEST_GPU. Run `python tests/live_test.py build/Release/voxelier_live.exe workspace` with Saltwind Origin and Union to save a camera tour. With the MCP Python SDK installed run `python tests/live_mcp.py build/Release/voxelier.exe workspace` to exercise the buoy edit on a temporary copy of Origin.

@@ -171,3 +171,7 @@ cmake --build build/docs --target docs
 Open build/docs/html/index.html. CI runs the CPU suite on Linux, macOS and
 Windows, and the trimmed engine on Windows. Select GitHub Actions as the Pages
 source to enable publishing from main.
+
+## Live Atlas preview
+
+The EVEngine build with Vulkan 1.1 and glslc includes `voxelier_live`. Keep it alongside the CLI for MCP image feedback. See the [camera and streaming guide](docs/en/usr/agent.md#live-atlas) and [example camera](examples/camera.json).

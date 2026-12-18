@@ -121,6 +121,11 @@ async def serve(args, clip, status):
                 tools.append(types.Tool(name=name, description=desc, inputSchema=schema,
                     annotations=types.ToolAnnotations(readOnlyHint=name==workspace.SEARCH or name in world.READ_ONLY, destructiveHint=False,
                         idempotentHint=name==workspace.SEARCH or name in world.READ_ONLY, openWorldHint=False)))
+        live=None
+        if status.get("liveExecutable"):
+            import live_preview
+            live=live_preview.Preview(args.root,live_preview.executable(args.voxelier))
+            tools.append(types.Tool(name="voxelier_live",description="Render a local Atlas source directory with a persistent Vulkan camera {eye,target,velocity,radius,detail,cpuBytes,gpuBytes}. Set follow to attach PNG previews to subsequent published revisions.",inputSchema=dict(world.schema(source="string",camera="object",follow="boolean"),required=["source","camera"])))
         server = Server("voxelier", version=hello.serverInfo.version, instructions=guide)
         lock = asyncio.Lock()
 
@@ -148,6 +153,8 @@ async def serve(args, clip, status):
 
         @server.call_tool(validate_input=False)
         async def invoke(name, arguments):
+            if live and name=="voxelier_live":
+                return await live.observe(types,arguments)
             if name == "voxelier_doctor" and not arguments:
                 return status
             if args.projects and (name in workspace.SPECS or name in world.SPECS):
@@ -162,7 +169,10 @@ async def serve(args, clip, status):
                     future.result(timeout=20)
                 try:
                     if name in world.SPECS:
-                        return await asyncio.to_thread(world.execute,args.root,args.voxelier,name,arguments,progress)
+                        result=await asyncio.to_thread(world.execute,args.root,args.voxelier,name,arguments,progress)
+                        if live and name in ("voxelier_revision","voxelier_atlas") and result.get("output"):
+                            return await live.after(types,arguments["source"],result)
+                        return result
                     def apply_vision(stage, inputs):
                         isolated = argparse.Namespace(root=stage, voxelier=args.voxelier)
                         return direct(isolated, clip, inputs)[0]
@@ -201,7 +211,11 @@ async def serve(args, clip, status):
                     types.ImageContent(type="image", mimeType="image/png", data=png)])
 
         async with stdio_server() as (reader, writer):
-            await server.run(reader, writer, server.create_initialization_options())
+            try:
+                await server.run(reader, writer, server.create_initialization_options())
+            finally:
+                if live:
+                    await live.close()
 
 
 def main():
@@ -234,6 +248,9 @@ def main():
     if args.projects:
         try:
             import mcp
+            import live_preview
+            status["liveExecutable"]=live_preview.executable(args.voxelier).is_file()
+            status["toolCount"]+=int(status["liveExecutable"])
             sdk = True
             status.update(projects=True, toolCount=status["toolCount"]+len(workspace.SPECS)+len(world.SPECS))
         except ImportError:
