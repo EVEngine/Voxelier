@@ -120,11 +120,13 @@ def inspect(root, source, q):
     raise ValueError("unknown stream operation")
 
 
-def publish(root, cli, source, output, request, notify=lambda *a: None):
+def publish(
+    root, cli, source, output, request, notify=lambda *a: None, *, stage_root=None
+):
     import world
 
     root = Path(root)
-    dest = root / world.ident(output)
+    dest = (stage_root or root) / world.ident(output)
     require(not os.path.lexists(dest), "version already exists")
     base = directory(root, source)
     checked(base)

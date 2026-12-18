@@ -1,6 +1,8 @@
 """Local shared Atlas editor. The browser and MCP use the same serialized operations."""
 
 import argparse
+import os
+import placement
 import base64
 import json
 import math
@@ -191,6 +193,7 @@ class Session:
         self.lock = threading.RLock()
         self.scene = self.server = self.selected = self.edited = None
         self.views = {}
+        self.preview = None
         self.seq = 0
         self.last = "Ready"
 
@@ -199,9 +202,98 @@ class Session:
             self.server.shutdown()
             self.server.server_close()
         with self.lock:
-            for view in self.views.values():
-                view.close()
-            self.views.clear()
+            self.discard()
+            self.reset_views()
+
+    def reset_views(self):
+        for view in self.views.values():
+            view.close()
+        self.views.clear()
+
+    def discard(self):
+        if self.preview:
+            self.reset_views()
+            self.cam = self.previous_camera
+            self.preview = None
+            self.stage.cleanup()
+
+    def drop(self, q, actor):
+        require(self.selected and self.selected == q["id"], "select the object first")
+        report, patch = placement.plan(
+            self.scene, self.selected, q["at"], q.get("copy")
+        )
+        output = world.ident(q["output"])
+        require(not os.path.lexists(self.root / output), "version already exists")
+        stage = tempfile.TemporaryDirectory(dir=self.root, prefix=".placement-")
+        try:
+            result = revisions.publish(
+                self.root,
+                self.cli,
+                self.scene.name,
+                output,
+                dict(action="edit", author=actor, patch=patch),
+                stage_root=Path(stage.name),
+            )
+            require(result.get("published"), str(result)[:300])
+            draft = Scene(Path(stage.name), output)
+            require(
+                draft.nodes[report["id"]]["at"] == report["at"],
+                "placement was adjusted",
+            )
+        except Exception:
+            stage.cleanup()
+            raise
+        self.reset_views()
+        self.stage = stage
+        self.previous_camera = self.cam
+        self.preview = draft
+        self.report = dict(report, output=output, author=actor)
+        self.parent = result["revision"]["parents"][self.scene.name]
+        box = draft.boxes[report["id"]]
+        self.focus(box)
+        # Nearby buildings can hide a low object from the fixed east camera.
+        # Pick from candidate cameras using the same voxel ray as the inspector.
+        target = self.cam["target"]
+        scale = max(b - a for a, b in zip(*corners(box)))
+        regions = json.loads(atlas.readfile(draft.folder / "atlas.json"))["regions"]
+        self.side_offset = [3.6, 0, 0.55]
+        for offset in (
+            [3.6, 0, 0.55],
+            [-3.6, 0, 0.55],
+            [0, 3.6, 0.55],
+            [0, -3.6, 0.55],
+            [2.5, 0, 2],
+            [-2.5, 0, 2],
+            [0, -2.5, 2],
+        ):
+            candidate = camera([v + d * scale for v, d in zip(target, offset)], target)
+            if draft.pick(candidate, regions, 0.5, 0.5) == report["id"]:
+                self.side_offset = offset
+                break
+        self.side_offset = [v * scale for v in self.side_offset]
+        self.cam = camera(
+            [
+                target[0] + scale * 1.2,
+                target[1] - scale * 3.6,
+                target[2] + scale * 1.65,
+            ],
+            target,
+        )
+
+    def confirm(self):
+        require(self.preview, "no drop to publish")
+        output = self.preview.name
+        dest = self.root / output
+        require(not os.path.lexists(dest), "version already exists")
+        require(
+            revisions.load(self.scene.folder)[1]["state"] == self.parent, "base changed"
+        )
+        self.reset_views()
+        self.preview.folder.rename(dest)
+        cam = self.cam
+        self.selected = self.report["id"]
+        self.advance(output, self.report["author"])
+        self.cam = cam
 
     def focus(self, box):
         target = [(a + b) / 2 for a, b in zip(*corners(box))]
@@ -214,6 +306,7 @@ class Session:
         obj = self.scene.nodes.get(self.selected)
         return dict(
             seq=self.seq,
+            placement=self.report if self.preview else None,
             source=self.scene.name,
             selected=self.selected,
             node=obj,
@@ -224,23 +317,26 @@ class Session:
         )
 
     def render(self, main_only=False):
-        sc = self.scene
+        sc = self.preview or self.scene
         target = self.cam["target"]
         size = max(34, math.dist(self.cam["eye"], target) * 1.25)
         x, y, z = target
         cameras = {"perspective": self.cam}
         if not main_only:
             cameras["plan"] = camera([x, y, z + size], target)
-            cameras["side"] = camera([x + size, y, z + size * 0.16], target)
+            offset = self.side_offset if self.preview else [size, 0, size * 0.16]
+            cameras["side"] = camera([v + d for v, d in zip(target, offset)], target)
         result = self.state()
         result.update(images={}, stats={})
         for key, cam in cameras.items():
             if key not in self.views:
-                self.views[key] = View(self.root, self.cli)
+                self.views[key] = View(sc.folder.parent, self.cli)
             q = dict(cam, atlas=sc.name)
-            if self.selected:
+            if self.preview:
+                q["selection"] = corners(sc.boxes[self.report["id"]])
+            elif self.selected:
                 q["selection"] = corners(sc.boxes[self.selected])
-            if self.edited:
+            if self.edited and not self.preview:
                 q["edited"] = corners(self.edited)
             png, info = self.views[key].render(q)
             result["images"][key] = png
@@ -254,6 +350,7 @@ class Session:
         return result
 
     def advance(self, output, actor):
+        self.discard()
         new = Scene(self.root, output)
         changed = [
             n
@@ -313,7 +410,18 @@ class Session:
                 )
             if op not in ("open", "frames"):
                 require(q.get("seq") == self.seq, "stale view, refresh before editing")
-                if op == "camera":
+                require(
+                    not self.preview or op in ("camera", "confirm", "cancel"),
+                    "confirm or cancel the pending drop first",
+                )
+                if op == "drop":
+                    self.drop(q, actor)
+                elif op == "confirm":
+                    self.confirm()
+                elif op == "cancel":
+                    require(self.preview, "no drop to cancel")
+                    self.discard()
+                elif op == "camera":
                     self.cam = camera(q["eye"], q["target"])
                 elif op == "pick":
                     v = self.views.get(q.get("view", "perspective"))
@@ -360,14 +468,14 @@ class Session:
                     self.advance(output, actor)
                 else:
                     raise ValueError("unknown editor action")
-                if op != "move":
+                if op not in ("move", "confirm"):
                     self.seq += 1
             try:
                 return self.render(
                     op == "camera" and actor == "Human" and self.seq % 5 != 0
                 )
             except Exception as exc:
-                if op == "move":
+                if op in ("move", "drop", "confirm"):
                     return dict(self.state(), previewError=str(exc))
                 raise
 

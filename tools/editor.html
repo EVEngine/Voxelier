@@ -35,7 +35,7 @@ footer{grid-column:1/-1;line-height:1.7}kbd{color:white;background:#25323e;paddi
 <section>
 <figure><img id="perspective" draggable="false" alt="Free camera"><figcaption>01 &nbsp; FREE CAMERA</figcaption></figure>
 <figure><img id="plan" draggable="false" alt="Top"><figcaption>02 &nbsp; TOP</figcaption></figure>
-<figure><img id="side" draggable="false" alt="Side"><figcaption>03 &nbsp; EAST</figcaption></figure>
+<figure><img id="side" draggable="false" alt="Side"><figcaption>03 &nbsp; SIDE</figcaption></figure>
 <div id="legend"><small style="color:var(--mint)">■ Selection</small><small style="color:#ff9952">■ Edited area</small><small id="stats"></small></div>
 <footer><kbd>W A S D</kbd> Fly <kbd>Q E</kbd> Height <kbd>Shift</kbd> Fast <kbd>Drag</kbd> Look <kbd>Wheel</kbd> Dolly <kbd>Click</kbd> Pick</footer>
 </section>
@@ -53,6 +53,16 @@ footer{grid-column:1/-1;line-height:1.7}kbd{color:white;background:#25323e;paddi
 <label for="output">New revision</label><input id="output" pattern="[a-zA-Z][a-zA-Z0-9_\-]{0,63}" required>
 <p><button id="save" disabled>Publish move</button></p>
 </form>
+<div id="gravity">
+<label for="copy">Gravity · copy as (optional)</label>
+<input id="copy" placeholder="Blank to drop original">
+<p><button id="drop" disabled>Preview drop from XYZ</button></p>
+</div>
+<div hidden id="proposal">
+<label>Gravity preview</label>
+<p id="landing" style="color:var(--mint);line-height:1.6;white-space:pre-line"></p>
+<div class="row"><button id="confirm">Confirm</button><button id="cancel" style="background:#a5b9cb">Cancel</button></div>
+</div>
 <hr><small>LAST CHANGE</small><p id="last">—</p><button id="changes" disabled>Frame changes</button><div id="error" role="alert"></div>
 </aside></main>
 <script>
@@ -71,10 +81,20 @@ function show(s){
  $('changes').disabled=!s.edited;
  $('name').textContent=s.selected||'Nothing selected';
  $('asset').textContent=s.node?.asset||'Pick an object in any view.';
+ const p=s.placement;
+ $('proposal').hidden=!p;
+ $('move').hidden=$('gravity').hidden=!!p;
+ $('changes').disabled=!!p||!s.edited;
+ $('drop').disabled=!s.selected;
+ if(p){
+   $('name').textContent=p.id;
+   $('landing').textContent=p.author+' → '+p.output+'\nLanded at '+p.at.join(', ')+'\nFall '+p.fall+' voxels · '+p.contacts+'/'+p.footprint+' contacts\nStability margin '+p.margin.toFixed(2)+' voxels\nOn '+p.supports.join(', ');
+ }
  $('save').disabled=!s.selected;
  const key=s.source+' / '+s.selected;
  if(key!==stamp){
    stamp=key;
+   $('copy').value=s.node?.snap||s.node?.parent?'Copy'+Date.now().toString(36):'';
    axes.forEach((a,i)=>$(a).value=s.node?.at[i]??'');
    $('output').value='Edit'+Date.now().toString(36);
  }
@@ -84,7 +104,7 @@ function show(s){
 }
 async function act(q){
  if(busy)return;
- busy=true;$('status').textContent=q.action==='move'?'Validating…':'Rendering…';
+ busy=true;$('status').textContent=['move','drop'].includes(q.action)?'Validating…':'Rendering…';
  $('error').textContent='';
  $('save').disabled=true;
  try{
@@ -95,6 +115,12 @@ async function act(q){
  }catch(e){$('error').textContent=e.message;dirty=false;draft=state?.camera&&structuredClone(state.camera)}
  finally{$('save').disabled=!state?.selected;busy=false;$('status').textContent='● Shared session'}
 }
+$('drop').onclick=()=>{
+ if(!$('move').reportValidity())return;
+ act({action:'drop',id:state.selected,copy:$('copy').value||undefined,output:$('output').value,at:axes.map(a=>+$(a).value)});
+};
+$('cancel').onclick=()=>act({action:'cancel'});
+$('confirm').onclick=()=>act({action:'confirm'});
 $('changes').onclick=()=>act({action:'changes'});
 $('search').onsubmit=async e=>{
  e.preventDefault();const {names}=await api({action:'search',query:$('query').value});
@@ -129,7 +155,7 @@ for(const img of document.images){
  };
  img.onpointerup=e=>{
    const click=drag&&!drag.moved;drag=null;
-   if(!click||busy||dirty||!state.stats?.[img.id])return;
+   if(state?.placement||!click||busy||dirty||!state.stats?.[img.id])return;
    const r=img.getBoundingClientRect();
    act({action:'pick',view:img.id,frame:state.stats[img.id].frame,u:(e.clientX-r.left)/r.width,v:(e.clientY-r.top)/r.height});
  };

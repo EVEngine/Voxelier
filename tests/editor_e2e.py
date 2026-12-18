@@ -124,6 +124,82 @@ async def main():
                 await shot("EditorHuman")
                 s = await call("frames")
                 assert s["source"] == "HumanMove" and s["node"]["at"] == [1176, 832, 1]
+                cargo = "cargo0_266"
+                s = await call("locate", seq=s["seq"], id=cargo)
+                await until("state.selected==='cargo0_266'")
+                await shot("GravityBefore")
+                for at, reason in [
+                    ([248, 391, 40], "unstable"),
+                    ([245, 391, 10], "intersects"),
+                ]:
+                    rejected = await c.call_tool(
+                        "voxelier_editor",
+                        dict(
+                            action="drop",
+                            seq=s["seq"],
+                            id=cargo,
+                            copy="Stack",
+                            output="CargoDrop",
+                            at=at,
+                        ),
+                    )
+                    assert rejected.isError and reason in str(rejected.content), str(
+                        rejected.content
+                    )[:200]
+                s = await call(
+                    "drop",
+                    seq=s["seq"],
+                    id=cargo,
+                    copy="Stack",
+                    output="CargoDrop",
+                    at=[245, 391, 40],
+                )
+                p = s["placement"]
+                assert (
+                    p["at"] == [245, 391, 12]
+                    and p["margin"] == 2.5
+                    and p["contacts"] == 25
+                    and p["supports"] == [cargo]
+                )
+                assert not (Path(tmp) / "CargoDrop").exists()
+                await until("!!state.placement")
+                await shot("GravityPreview")
+                await page.click("#confirm")
+                await until("state.source==='CargoDrop'")
+                await shot("GravityStack")
+                s = await call("frames")
+                assert s["selected"] == "Stack" and s["node"]["at"] == p["at"]
+                for axis, value in zip("xyz", [252, 391, 40]):
+                    await page.fill("#" + axis, str(value))
+                await page.fill("#output", "CrossTile")
+                await page.click("#drop")
+                await until(
+                    "!!state.placement||!!document.querySelector('#error').textContent",
+                    timeout=120000,
+                )
+                s = await call("frames")
+                assert (
+                    s["placement"]
+                    and s["placement"]["at"] == [252, 391, 7]
+                    and len(s["placement"]["supports"]) == 2
+                ), await page.locator("#error").inner_text()
+                sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+                from editor import Scene
+
+                preview = Scene(next(Path(tmp).glob(".placement-*")), "CrossTile")
+                side = s["stats"]["side"]
+                assert (
+                    preview.pick(side["camera"], set(side["visible"]), 0.5, 0.5)
+                    == "Stack"
+                )
+                await shot("GravityCross")
+                s = await call("cancel", seq=s["seq"])
+                assert (
+                    s["source"] == "CargoDrop"
+                    and not s["placement"]
+                    and not (Path(tmp) / "CrossTile").exists()
+                )
+                assert not list(Path(tmp).glob(".placement-*"))
                 await browser.close()
 
 

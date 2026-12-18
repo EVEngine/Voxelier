@@ -330,3 +330,17 @@ For collaboration use the --projects MCP server instead of a separate editor pro
 - Each view owns a native process with separate mesh budgets. The editor retains the object manifest and caches prefab occupancy for picking. Rendering uses full detail within 460 units of the target. Browser updates are sampled PNGs.
 
 On Windows with Edge, Playwright and the MCP SDK installed, run `python tests/editor_e2e.py build/Release/voxelier.exe workspace` from the repository. The test copies Saltwind Origin to temporary storage and writes screenshots into workspace.
+
+### Gravity placement
+
+Locate cargo0_266 in Saltwind. Enter release XYZ [245,391,40], keep the suggested copy name and click Preview drop from XYZ. Inspect the temporary scene from three views, then Confirm or Cancel. Clear the copy name to move a standalone object. Anchored instances require a copy. Publish move still uses direct coordinates.
+
+For a read-only solution and Atlas patch run `python tools/placement.py workspace Origin cargo0_266 245 391 40 --copy Stack`. The editor additionally validates world geometry and seams before showing a draft.
+
+After locate, pass the current seq to voxelier_editor. Inspect placement and the three PNGs. Use confirm or cancel with the latest seq. Camera changes are allowed during review. A publication advancing the shared base invalidates the draft.
+
+```json
+{"action":"drop","seq":2,"id":"cargo0_266","copy":"Stack","at":[245,391,40],"output":"CargoDrop"}
+```
+
+The object keeps its orientation and sweeps along negative Z to first contact. Each occupied voxel contributes equal mass. The projected center must lie strictly inside the convex hull of contact faces. Margin measures clearance to the closest hull edge in voxels. Contacts and footprint count supporting and occupied columns. Z=0 acts as the floor. Water and cloud supports are rejected by Atlas classification. This checks one body against static surroundings. Rolling, bounce, buoyancy and load transfer through the stack are outside the solver.

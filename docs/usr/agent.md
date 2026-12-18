@@ -330,3 +330,21 @@ python tools/editor.py workspace Origin --voxelier build/Release/voxelier.exe --
 - 三个视图各用一个常驻原生进程，网格预算分别计算。编辑器保留对象清单和拾取缓存，以目标点为中心加载 460 个体素半径内的全精度网格。浏览器接收分帧 PNG。
 
 安装 Edge、Playwright 和 MCP SDK 后，在仓库根目录执行 `python tests/editor_e2e.py build/Release/voxelier.exe workspace`。测试复制 Saltwind Origin 到临时目录，截图写入 workspace。
+
+### 重力摆放
+
+选择 Saltwind 的 cargo0_266，把释放坐标设为 [245,391,40]，保留新副本名，点击 Preview drop from XYZ。三视图展示临时版本，Confirm 发布，Cancel 丢弃。物件沿世界负 Z 轴移动，保留朝向。移动独立物件时清空副本名，锚定物件需要复制。原有 Publish move 仍是直接坐标编辑。
+
+Agent 可先运行以下只读命令检查落点，输出 placement 和 Atlas patch。正式预览还会校验世界几何与接缝。
+
+```powershell
+python tools/placement.py workspace Origin cargo0_266 245 391 40 --copy Stack
+```
+
+在 voxelier_editor 中先定位，再用最新 seq 发送以下请求。查看 placement、三张 PNG 后，携带返回的新 seq 调用 confirm 或 cancel。预览期间共享会话可调整相机。若同源版本被其他提交推进，预览失效。
+
+```json
+{"action":"drop","seq":2,"id":"cargo0_266","copy":"Stack","at":[245,391,40],"output":"CargoDrop"}
+```
+
+以每个占用体素等质量计算重心。逐列扫描至首次接触，以接触格顶面的凸包计算水平稳定余量 margin，单位为体素。重心投影在边界上或外侧时拒绝。contacts 和 footprint 分别表示接触列数与占用列数。Z=0 是世界底板。按 Atlas 分类拒绝水体和云层支撑。只判定当前物件在固定环境中的静态平衡，不模拟翻滚、反弹、浮力或下层承载破坏。
