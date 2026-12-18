@@ -33,9 +33,24 @@ python tools/world.py coast.json joined --stitch links.json --reuse town --voxel
 
 --stitch 读取步骤数组。MCP 使用 voxelier_stitch，传入 source、output 和 steps。每步必填 key 与 asset，可用 near [x,y,z] 按世界距离排序，也可指定 target、from 与 to。目标可引用先前步骤。最多 128 步，共尝试 4096 对接口，遇到碰撞、接缝悬空、越界或缺少垂直支撑时会回溯。report.json 记录选择和重试次数。可继续编辑 scene.json 中的吸附关系。
 
+### 自动铺设道路、城墙和桥梁
+
+完成上方港口拼接示例后运行以下命令。示例只指定端点、行进朝向和候选模块，没有提供中途拐点。
+
+```sh
+python examples/harbor_routes.py joined/scene.json island.json routes.json
+python tools/world.py island.json paved --route routes.json --reuse joined --voxelier ./voxelier
+```
+
+MCP 工具 voxelier_route 接收 source、全新的 output JSON 和 routes 数组。每条请求包含 key、kind、modules（候选资产名）、pitch（偶数边长）、start 和 end（首尾模块中心的 XYZ，Z 为底部高度）。可选 startFace 和 endFace 限定行进方向，编号与接口相同。省略方向时端点使用朝向自由的直段。
+
+模块为正方形，entry 和 exit 接口位于对边或邻边的中点，类型与 kind 一致。中央两格应在同一接缝高度有实体。建议提供直段、左转、右转三种模块。A* 每段计 1，转弯额外计 1。搜索检查实际体素占用、边界和垂直支撑，按请求顺序预留空间。任一路径失败都不会发布输出。report.json 中的 routes 记录中心点、模块变换、搜索量和候选被拒原因。生成的 scene.json 保留可编辑的吸附关系。
+
+一批最多 32 条路线，每条路线最多 120 段、展开 50000 个状态。同一路线保持水平，桥墩需包含在桥梁模块内。规划器不计算结构承载、坡道或交叉口。
+
 `--projects` MCP
 
-`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
+`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
 
 ## 批处理、版本和资产检索
 
@@ -90,7 +105,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-统一服务共 47 个工具。可选 tone 为 warm 或 cool。视觉工具返回 PNG、决策、评分和 reviewHoldout，只将最终 VOX 写入工作目录。若留出视角降分，先用 voxelier_preview 从其他角度复核。导出 GLB 时调用 voxelier_game，参数为 source、output、lod 0 与 rig 空数组。需要所有候选文件时见 @ref vision_zh 。权重缺失时 check 返回非零，服务仍可提供原生工具。配置文件包含本机路径，不要跨机器直接复用。
+统一服务共 48 个工具。可选 tone 为 warm 或 cool。视觉工具返回 PNG、决策、评分和 reviewHoldout，只将最终 VOX 写入工作目录。若留出视角降分，先用 voxelier_preview 从其他角度复核。导出 GLB 时调用 voxelier_game，参数为 source、output、lod 0 与 rig 空数组。需要所有候选文件时见 @ref vision_zh 。权重缺失时 check 返回非零，服务仍可提供原生工具。配置文件包含本机路径，不要跨机器直接复用。
 
 ## 运行和接入
 

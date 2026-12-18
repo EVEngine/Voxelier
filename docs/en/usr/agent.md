@@ -33,9 +33,24 @@ Define ports on an asset using the same names as anchors. Each port specifies ki
 
 Pass an array of steps to --stitch or use voxelier_stitch with source, output and steps. Each step requires key and asset. Use near [x,y,z] to rank ports by distance or restrict choices with target, from and to. A target may be an earlier step. Search tries up to 4096 pairs across 128 steps, backtracking around collisions, gaps, bounds and missing vertical support. Inspect report.json for choices and retries. Reopen scene.json to edit the resulting snap links.
 
+### Route roads, walls and bridges
+
+Run after the harbor stitching example. The generated requests specify endpoints and module choices without intermediate waypoints.
+
+```sh
+python examples/harbor_routes.py joined/scene.json island.json routes.json
+python tools/world.py island.json paved --route routes.json --reuse joined --voxelier ./voxelier
+```
+
+Use voxelier_route with source, fresh output JSON and routes. Each request specifies key, kind, modules (asset IDs), pitch (even width in cells), start and end (inclusive tile centers at base Z). Optional startFace and endFace specify directions of travel using the same numbering as ports. Without these, endpoints use straight tiles with free orientation.
+
+Use square tiles with entry and exit ports of the requested kind centered on opposing or adjacent edges. Align both middle cells at a common seam height. Provide straight, left and right variants. A* charges one per tile plus one per bend. It checks actual occupied cells, world bounds and vertical support. Routes reserve space in input order. On failure no output is published. Inspect routes in report.json for centers, module transforms, search counts and rejection reasons. The resolved scene retains editable snaps.
+
+Routing supports one elevation per path, up to 32 requests, 120 tiles and 50000 expanded states per path. Model bridge piers in the modules. The planner does not calculate structural loads, slopes or intersections.
+
 `--projects` MCP
 
-`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
+`voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
 
 ## Project batches and asset search
 
@@ -90,7 +105,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-This configuration exposes 47 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
+This configuration exposes 48 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
 
 ## Connect a client
 

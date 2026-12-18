@@ -87,9 +87,9 @@ Run `voxelier doctor` for build capabilities, `voxelier tools` for JSON schemas
 or `voxelier tools iterate` for one tool. Generate a client configuration with
 `python tools/mcp_server.py config --voxelier ./voxelier --root workspace`
 using an existing workspace. The optional Python launcher with `--projects` adds
-`voxelier_session`, `voxelier_batch`, `voxelier_search` and eleven world tools including `voxelier_stitch` for automatic socket selection and rotation.
+`voxelier_session`, `voxelier_batch`, `voxelier_search` and twelve world tools including `voxelier_route` for obstacle-aware path planning and `voxelier_stitch` for automatic socket selection and rotation.
 See [Saltwind harbor](docs/en/usr/agent.md) for independent prefab builds, anchor placement and shared-mesh GLB and VOX scene export. Supplying
-`--model` enables project tools and local CLIP (47 tools in total).
+`--model` enables project tools and local CLIP (48 tools in total).
 Try [the batch example](examples/batch.json) with a copy of
 `examples/scenes/village.json` in a fresh workspace. See the Agent guide for setup and recovery.
 

@@ -108,7 +108,14 @@ async def sdk(root):
         joined=await world_call("stitch",source="dock.json",output="joined.json",
                                 steps=[dict(key="pier",asset="base",target="a")])
         assert joined["instances"]==2 and joined["stitch"]["connections"]["pier"]["snap"]["to"]=="end"
-        print("All eleven world SDK tools passed")
+        scene["assets"]["lane"]=dict(size=[2,2,1],boxes=[[0,0,0,1,1,0,1]],
+            anchors=dict(entry=[0,1,0],exit=[2,1,0]),
+            ports=dict(entry=dict(kind="road",face=2),exit=dict(kind="road",face=0)))
+        await world_call("plan",brief=scene,output="lane.json")
+        route=dict(key="path",kind="road",pitch=2,start=[1,3,0],end=[7,3,0],modules=["lane"])
+        result=await world_call("route",source="lane.json",output="paved.json",routes=[route])
+        assert result["routes"]["path"]["tiles"]==4
+        print("All twelve world SDK tools passed")
         reply=await c.call_tool("voxelier_batch",demo,progress_callback=progress)
         assert not reply.isError, reply
         assert [e[0] for e in events]==[0,1,2,3] and events[-1][-1]=="committed", events

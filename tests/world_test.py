@@ -205,6 +205,80 @@ def stitching(root):
     )
 
 
+def routing(root):
+    def tile(face):
+        return dict(
+            size=[2, 2, 1],
+            boxes=[[0, 0, 0, 1, 1, 0, 1]],
+            anchors=dict(
+                entry=[0, 1, 0], exit={0: [2, 1, 0], 1: [1, 2, 0], 3: [1, 0, 0]}[face]
+            ),
+            ports=dict(
+                entry=dict(kind="road", face=2, role="in"),
+                exit=dict(kind="road", face=face, role="out"),
+            ),
+        )
+
+    doc = dict(
+        size=[14, 10, 5],
+        palette=["907755"],
+        assets=dict(line=tile(0), left=tile(1), right=tile(3)),
+        nodes=dict(block=dict(asset="line", at=[6, 4, 0])),
+    )
+    route = dict(
+        key="lane",
+        kind="road",
+        modules=["line", "left", "right"],
+        pitch=2,
+        start=[1, 5, 0],
+        end=[13, 5, 0],
+    )
+    dest = root / "road"
+    stats = w.assemble(cli, root, doc, dest, routes=[route])["routes"]["lane"]
+    assert stats["tiles"] == 9 and stats["turns"] == 2 and stats["rejected"]["overlap"]
+    constrained = w.assemble(
+        cli,
+        root,
+        doc,
+        root / "east",
+        dest,
+        routes=[dict(route, startFace=0, endFace=0)],
+    )["routes"]["lane"]
+    assert constrained["tiles"] == 9 and constrained["turns"] == 4
+    manifest = readback(dest)
+    for part in stats["path"]:
+        node = manifest["instances"][part["key"]]
+        assert tuple(node["at"]) == part["at"] and node["turns"] == part["turns"]
+    assert stats["path"][0]["center"] == (1, 5, 0) and stats["path"][-1]["center"] == (
+        13,
+        5,
+        0,
+    )
+    bad = root / "failed"
+    for change, reason in [
+        (dict(end=[12, 5, 0]), "lattice"),
+        (dict(modules=["line"]), "no route"),
+        (dict(end=[7, 5, 0]), "no route"),
+        (dict(kind="wall"), "incompatible"),
+        (dict(start=[1, 5, 2], end=[13, 5, 2]), "no route"),
+    ]:
+        fails(
+            lambda: w.assemble(
+                cli, root, doc, bad, dest, routes=[dict(route, **change)]
+            ),
+            reason,
+        )
+        assert not bad.exists()
+    fails(
+        lambda: w.assemble(
+            cli, root, doc, bad, dest, routes=[route, dict(route, key="other")]
+        ),
+        "no route",
+    )
+    assert not bad.exists()
+    print("Route detour, transformed readback, unreachable goals and rollback passed")
+
+
 def harbor(root):
     scene = root / "port.json"
     subprocess.run([sys.executable, repo / "examples/harbor.py", scene], check=True)
@@ -246,6 +320,37 @@ def harbor(root):
     )
     assert readback(joined)["instances"]["walk208"]["turns"] == 3
     print("Saltwind 22 connections passed")
+    island, routes = root / "island.json", root / "routes.json"
+    subprocess.run(
+        [
+            sys.executable,
+            repo / "examples/harbor_routes.py",
+            joined / "scene.json",
+            island,
+            routes,
+        ],
+        check=True,
+    )
+    requests = json.loads(routes.read_bytes())
+    routed = root / "routed"
+    result = w.assemble(
+        cli, root, json.loads(island.read_bytes()), routed, joined, routes=requests
+    )
+    resolved = readback(routed)["instances"]
+    assert result["reused"] == job["assets"] and not result["issues"]
+    for req in requests:
+        record = result["routes"][req["key"]]
+        path = record["path"]
+        assert record["turns"] >= 2 and record["rejected"]["overlap"] > 0
+        assert (
+            list(path[0]["center"]) == req["start"]
+            and list(path[-1]["center"]) == req["end"]
+        )
+        for step in path:
+            node = resolved[step["key"]]
+            assert tuple(node["at"]) == step["at"] and node["turns"] == step["turns"]
+        print(req["kind"], record["tiles"], "tiles", record["turns"], "turns")
+
     doc["assets"]["guildHouse0"]["boxes"].append([1, 1, 0, 1, 1, 0, 1])
     retry = root / "revision"
     result = w.assemble(cli, root, doc, retry, dest)
@@ -262,5 +367,6 @@ def harbor(root):
 with tempfile.TemporaryDirectory() as tmp:
     smoke(Path(tmp))
     stitching(Path(tmp))
+    routing(Path(tmp))
     if "--harbor" in sys.argv:
         harbor(Path(tmp))

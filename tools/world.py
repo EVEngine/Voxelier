@@ -2,6 +2,7 @@
 
 import argparse
 import stitch
+import routing
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -440,8 +441,12 @@ def assemble(
     notify=lambda *a: None,
     check=False,
     steps=None,
+    routes=None,
 ):
-    need(not (target and steps is not None), "stitch requires full assembly")
+    need(
+        sum(x is not None for x in (target, steps, routes)) <= 1,
+        "choose target, stitch or route",
+    )
     schedule = plan(doc, root)
     keys = sorted(doc["assets"]) if not target else [ident(target)]
     need(
@@ -486,7 +491,15 @@ def assemble(
                 )
                 schedule = plan(doc, root)
                 placed = poses(doc, schedule["waves"])
+            if routes is not None:
+                doc, paths = routing.solve(
+                    doc, placed, models, routes, columns, rotate, add, coord, ident
+                )
+                schedule = plan(doc, root)
+                placed = poses(doc, schedule["waves"])
             report, chunks = validate(doc, placed, models)
+            if routes is not None:
+                report["routes"] = paths
             if steps is not None:
                 report["stitch"] = stats
             if check:
@@ -527,6 +540,10 @@ O = "object"
 edit = dict(source=S, output=S)
 READ_ONLY = {"voxelier_tasks", "voxelier_compose", "voxelier_validate_world"}
 SPECS = {
+    "voxelier_route": (
+        "Lay horizontal paths using A* and directed tiles. Each route needs key, kind, pitch, modules, start and end XYZ centers. Optional startFace/endFace constrain travel.",
+        schema(**edit, routes="array"),
+    ),
     "voxelier_stitch": (
         "Connect ordered steps {key,asset,target?,near?,from?,to?} via compatible ports. Write resolved JSON.",
         schema(**edit, steps="array"),
@@ -611,11 +628,21 @@ def execute(root, cli, name, args, notify=lambda *a: None):
         "invalid output name",
     )
     need(not os.path.lexists(root / output), "output already exists")
-    if action == "stitch":
+    if action in ("stitch", "route"):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "result"
             result = assemble(
-                cli, root, doc, dest, formats=[], notify=notify, steps=args["steps"]
+                cli,
+                root,
+                doc,
+                dest,
+                formats=[],
+                notify=notify,
+                **(
+                    {"steps": args["steps"]}
+                    if action == "stitch"
+                    else {"routes": args["routes"]}
+                ),
             )
             data = (dest / "scene.json").read_bytes()
             need(len(data) <= 16777216, "scene too large")
@@ -650,14 +677,17 @@ if __name__ == "__main__":
     p.add_argument(
         "--stitch", type=Path, help="JSON array of ordered auto-connection requests"
     )
+    p.add_argument(
+        "--route", type=Path, help="JSON array of start/end routing requests"
+    )
     p.add_argument("--target")
     p.add_argument("--plan", action="store_true")
     p.add_argument("--check", action="store_true")
     a = p.parse_args()
     try:
         d = json.loads(a.scene.read_bytes())
-        if a.plan and a.stitch:
-            p.error("--stitch needs compiled models, remove --plan")
+        if a.plan and (a.stitch or a.route):
+            p.error("routing and stitching need compiled models, remove --plan")
         if a.plan:
             print(json.dumps(plan(d, a.scene.parent)))
         else:
@@ -674,6 +704,7 @@ if __name__ == "__main__":
                 a.jobs,
                 a.target,
                 check=a.check,
+                routes=json.loads(a.route.read_bytes()) if a.route else None,
                 steps=json.loads(a.stitch.read_bytes()) if a.stitch else None,
             )
             print(json.dumps(result))
