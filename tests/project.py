@@ -133,7 +133,13 @@ async def sdk(root):
         assert not (await world_call("validate_world",source="valley.json"))["issues"]
         oasis=await world_call("nature",output="oasis.json",landscape=dict(area=[0,0,64,64],biomes=dict(base="desert"),plants=dict(count=5)))
         assert oasis["nature"]["biomes"]["coverage"]["desert"]
-        print("All fourteen world SDK tools passed")
+        atlas=await world_call("atlas",source="one.json",output="tiles",request={})
+        assert atlas["atlas"]["pages"]==1
+        spatial=await world_call("spatial",source="tiles",query=dict(area=[0,0,1,1]))
+        assert spatial["total"]==1
+        revised=await world_call("atlas",source="tiles",output="moved",request=dict(area=[0,0,4,4],put=dict(a=dict(asset="base",at=[1,1,0]))))
+        assert revised["atlas"]["changed"]==["0_0"]
+        print("All sixteen world SDK tools passed")
         reply=await c.call_tool("voxelier_batch",demo,progress_callback=progress)
         assert not reply.isError, reply
         assert [e[0] for e in events]==[0,1,2,3] and events[-1][-1]=="committed", events

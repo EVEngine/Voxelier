@@ -588,6 +588,44 @@ def exported_corridor(dest):
     print("Published corridor", len(seen), len(report["buildings"]))
 
 
+def atlas_test(root):
+    # A rotated beam straddles the tile boundary. A second page is required
+    # even when each individual material table would fit in one VOX file.
+    assets = {}
+    nodes = {}
+    for i in range(257):
+        assets[f"p{i}"] = dict(
+            size=[1, 1, 1], palette=[f"{i+1:06x}"], boxes=[[0, 0, 0, 0, 0, 0, 1]]
+        )
+        nodes[f"n{i}"] = dict(asset=f"p{i}", at=[i % 100, i // 100, 0])
+    assets["beam"] = dict(
+        size=[1, 4, 1], palette=["ff0000"], boxes=[[0, 0, 0, 0, 3, 0, 1]]
+    )
+    nodes["beam"] = dict(asset="beam", at=[130, 4, 0], turns=1)
+    doc = dict(size=[256, 128, 8], assets=assets, nodes=nodes)
+    dest = root / "pages"
+    result = w.assemble(cli, root, doc, dest, partition={})
+    assert result["atlas"]["pages"] == 3 and result["atlas"]["voxels"] == 261
+    for file in (dest / "regions").glob("*/*.vox"):
+        assert (
+            len(json.loads(subprocess.check_output([cli, "inspect", file]))["models"])
+            <= 256
+        )
+    assert w.atlas.query(dest, dict(area=[128, 4, 2, 1]))["total"] == 1
+    fails(
+        lambda: w.assemble(
+            cli,
+            root,
+            doc,
+            root / "illegal",
+            dest,
+            partition=dict(area=[0, 0, 128, 128], remove=["beam"]),
+        ),
+        "outside region",
+    )
+    print("Atlas model and material paging, rotated seam and edit bounds passed")
+
+
 def settlement():
     cfg = json.loads((repo / "examples/settlement.json").read_bytes())
 
@@ -831,6 +869,47 @@ def harbor(root):
                 "increase population",
             )
         src, before, old = district_dest, latest, info["buildings"]
+    base = root / "atlas"
+    split = root / "edit"
+    request = json.loads((repo / "examples/atlas.json").read_bytes())
+    atlas_result = w.assemble(
+        cli,
+        root,
+        json.loads((src / "scene.json").read_bytes()),
+        base,
+        src,
+        partition=request,
+    )
+    assert (
+        atlas_result["assets"] == 272
+        and atlas_result["atlas"]["voxels"] == atlas_result["voxels"]
+    )
+    access = w.atlas.query(
+        base, json.loads((repo / "examples/access.json").read_bytes())
+    )
+    assert access["items"] and access["surveyed"]
+    revision = w.assemble(
+        cli,
+        root,
+        json.loads((base / "scene.json").read_bytes()),
+        split,
+        base,
+        partition=json.loads((repo / "examples/local_edit.json").read_bytes()),
+    )
+    assert revision["atlas"]["semantics"]["cloud"] >= 2
+    assert revision["assets"] == 274 and revision["compiled"] == 2
+    assert revision["atlas"]["changed"] == ["9_6"]
+    for page in (base / "regions").glob("*/*.vox"):
+        if page.parent.name != "9_6":
+            assert page.read_bytes() == (split / page.relative_to(base)).read_bytes()
+    for folder, n in ((base, 1), (split, 0)):
+        assert (
+            w.atlas.query(folder, dict(area=[1176, 796, 5, 5], kind="building"))[
+                "total"
+            ]
+            == n
+        )
+    print("Saltwind atlas", revision["atlas"])
     island, routes = root / "island.json", root / "routes.json"
     subprocess.run(
         [
@@ -887,4 +966,5 @@ with tempfile.TemporaryDirectory() as tmp:
     watershed()
     settlement()
     if "--harbor" in sys.argv:
+        atlas_test(Path(tmp))
         harbor(Path(tmp))

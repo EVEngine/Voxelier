@@ -145,6 +145,21 @@ MCP 使用 voxelier_nature，第一轮以 borough 的场景为 source，第二�
 - 用 seed 生成地形，或提供 26 个整数的断面序列。coast 和 ridge 分别按 Y 指定海岸、山脊的 X 格（1–3、18–20），river 按 X 指定河流的 Y 格（10–14），相邻值最多相差 1。每格 4 体素。地形与道路共享断面，不能直接读取任意已有山地。
 - population 仅指新城区人口，每户 5 人。保持 key、区域、断面和接点不变，提高人口可在原住宅模型末尾追加建筑。保留 scene.json 内的 boroughs。用地或模型预算不足时会失败。报告 nature.urban 包含 lot、facing、street、gates、roads、retained 和 reachable。当前扩建使用城墙内预留地，住宅内部不可通行。
 
+### 分区世界与空间查询
+
+```sh
+python tools/world.py ramparts/scene.json atlas --atlas examples/atlas.json --reuse ramparts --voxelier ./voxelier
+python tools/world.py atlas --spatial examples/access.json
+python tools/world.py atlas/scene.json updated --atlas examples/local_edit.json --reuse atlas --voxelier ./voxelier
+```
+
+普通单文件模式仍保留原上限。分区模式接受最多 4096 个资产、16777216 个库体素，仍限制 32768 个节点及 3200 万个实例体素。用空对象 {} 将已有世界分区。每块覆盖 128×128 体素和完整高度。跨界模型在旋转后按实际体素裁剪。每页最多 256 个模型和 255 种材质。按 atlas.json 中的 origin 加上分区局部坐标还原世界。整图使用 world.glb，超过 16 兆像素时省略俯视图。
+
+- MCP 的 voxelier_atlas 接受 source、output、request。首次 source 为项目根目录场景 JSON，后续可传上轮的目录名以复用缓存。output 为新目录名。libraries 以库名和局部名称嵌套定义预制件，用 库名_局部名 引用。各区 library.json 记录共享资产和实例，spatial.json 记录占地和分类依据。
+- area 为 [x,y,宽,深]。put 新增或替换独立实例，remove 删除独立实例，generate 接收局部自然生成参数。变更前后模型边界必须在区域内。全局校验、索引和 GLB 仍整图处理，按哈希复用已编译资产和未改变的 VOX 分页。
+- voxelier_spatial 接受 source 目录名与 query。例如 `{"area":[1152,768,128,128],"kind":"building","limit":20}`。支持 offset。按实际 XY 占地查询，返回实例而非建筑内部部件。分类参考标签、生成器、端口、名称与形状。可以用 tags 按资产覆盖为 road、building、terrain、water、vegetation、cloud 或 prop。
+- query 增加 to 矩形时，按路缘方向、净空、平面距离和高差返回候选接点。surveyed 单独列出历史接点。候选需交给寻路器验证全程通行性。
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

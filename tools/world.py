@@ -1,6 +1,7 @@
 """Sparse scene planner, independent prefab compiler and world assembly."""
 
 import argparse
+import atlas
 import stitch
 import routing
 import streets
@@ -141,7 +142,11 @@ def graph(doc):
     need(all(0 < n <= 16384 for n in size) and size[2] <= 2048, "invalid world size")
     assets = doc["assets"]
     nodes = doc["nodes"]
-    need(0 < len(assets) <= 256 and 0 < len(nodes) <= 32768, "invalid scene count")
+    need(
+        0 < len(assets) <= (4096 if doc.get("partitioned") is True else 256)
+        and 0 < len(nodes) <= 32768,
+        "invalid scene count",
+    )
     need(
         len({k.lower() for k in assets}) == len(assets),
         "case insensitive asset collision",
@@ -337,7 +342,7 @@ def columns(models, rotated, key, t):
     return cols
 
 
-def validate(doc, placed, models):
+def validate(doc, placed, models, spatial=None):
     size = doc["size"]
     occupancy = {}
     chunks = {}
@@ -418,6 +423,8 @@ def validate(doc, placed, models):
             mask & 1 or ((mask >> 1) & ~mask & occupancy[i, j]) for i, j, mask in cols
         ):
             errors.append(dict(instance=name, reason="no vertical support"))
+    if spatial is not None:
+        spatial.update(atlas.survey(doc, placed, models, contacts, occupancy))
     need(instances, "empty world")
     return (
         dict(
@@ -450,11 +457,27 @@ def assemble(
     routes=None,
     network=None,
     landscape=None,
+    partition=None,
 ):
     need(
         sum(x is not None for x in (target, steps, routes, network, landscape)) <= 1,
         "choose target, stitch, route, network or nature",
     )
+    if partition is not None:
+        need(
+            all(x is None for x in (steps, routes, network, landscape, target)),
+            "atlas accepts only its own edit request",
+        )
+        before = poses(doc, graph(dict(doc, partitioned=True))[1])
+        doc = atlas.prepare(doc, partition, ident)
+        landscape = partition.get("generate")
+        if landscape is not None:
+            need(
+                "area" in partition and "urban" not in landscape,
+                "use a bounded nature layer",
+            )
+    segmented = doc.get("partitioned") is True
+    budget = 16777216 if segmented else 4194304
     scatter = (
         landscape is not None
         and isinstance(landscape.get("plants"), dict)
@@ -491,8 +514,8 @@ def assemble(
                 except Exception as e:
                     raise ValueError("build:" + k + " failed: " + str(e)) from e
                 need(
-                    sum(v["voxels"] for v in records.values()) <= 4194304,
-                    "world library exceeds 4194304 voxels",
+                    sum(v["voxels"] for v in records.values()) <= budget,
+                    "world library exceeds voxel budget",
                 )
                 notify(len(records), len(keys) + 2, "built " + k)
         nodes = {}
@@ -511,8 +534,8 @@ def assemble(
                         cli, root, folder, doc, k, cache
                     )
                 need(
-                    sum(v["voxels"] for v in records.values()) <= 4194304,
-                    "world library exceeds 4194304 voxels",
+                    sum(v["voxels"] for v in records.values()) <= budget,
+                    "world library exceeds voxel budget",
                 )
                 models = dict(sorted(models.items()))
             if steps is not None:
@@ -539,11 +562,14 @@ def assemble(
                         cli, root, folder, doc, k, cache
                     )
                 need(
-                    sum(v["voxels"] for v in records.values()) <= 4194304,
+                    sum(v["voxels"] for v in records.values()) <= budget,
                     "network exceeds library budget",
                 )
                 models = dict(sorted(models.items()))
-            report, chunks = validate(doc, placed, models)
+            if partition is not None:
+                atlas.scope(before, placed, models, partition.get("area"))
+            spatial = {} if segmented and not check else None
+            report, chunks = validate(doc, placed, models, spatial)
             if landscape is not None:
                 nature.verify(landscape_report, placed, models, columns)
                 report["nature"] = landscape_report
@@ -559,8 +585,20 @@ def assemble(
             need(not report["issues"], json.dumps(report))
             notify(len(keys) + 1, len(keys) + 2, "validated")
             nodes = {k: v for k, v in placed.items() if "asset" in v}
+            if segmented:
+                prior = reuse[-1] if isinstance(reuse, list) and reuse else reuse
+                report["atlas"] = atlas.export(
+                    stage, doc, models, nodes, records, chunks, prior, spatial
+                )
+                need(
+                    report["atlas"]["voxels"] == report["voxels"],
+                    "partition volume mismatch",
+                )
+                formats = [f for f in formats if f != "vox"]
             export_scene(stage, models, nodes, doc["size"], formats)
-            if "png" in formats:
+            if "png" in formats and (
+                not segmented or doc["size"][0] * doc["size"][1] <= 16777216
+            ):
                 overview(stage / "overview.png", models, nodes, doc["size"])
         report.update(
             reused=sum(v["reused"] for v in records.values()),
@@ -590,8 +628,21 @@ def schema(**fields):
 S = "string"
 O = "object"
 edit = dict(source=S, output=S)
-READ_ONLY = {"voxelier_tasks", "voxelier_compose", "voxelier_validate_world"}
+READ_ONLY = {
+    "voxelier_spatial",
+    "voxelier_tasks",
+    "voxelier_compose",
+    "voxelier_validate_world",
+}
 SPECS = {
+    "voxelier_spatial": (
+        "Query a built atlas directory by area [x,y,width,depth], kind and limit, or add to (second area) for road access candidates.",
+        schema(source=S, query=O),
+    ),
+    "voxelier_atlas": (
+        "Build a fresh atlas directory from scene JSON or an earlier atlas directory. request accepts libraries, tags, area, put, remove and generate.",
+        schema(source=S, output=S, request=O),
+    ),
     "voxelier_nature": (
         "Generate seeded mountains, river, plants, clouds and biomes with lakes, waterfalls and caves. Pass area [x,y,width,depth] and layer objects under landscape. Set biomes.evolution with iterations, catchment, blend and sites [town, farm, port] for automatic drainage and placement. Use population instead of sites to plan a connected settlement on an 80..256 voxel area. For a fortified river district use landscape.urban with population and two surveyed links, a 104x104 area and a source scene. Increase population with the same key to grow.",
         dict(schema(output=S, landscape=O, source=S), required=["output", "landscape"]),
@@ -653,6 +704,39 @@ SPECS = {
 
 def execute(root, cli, name, args, notify=lambda *a: None):
     action = name.removeprefix("voxelier_")
+    if action in ("atlas", "spatial"):
+        src = args["source"]
+        prior = None
+        if not src.endswith(".json"):
+            prior = root / ident(src)
+            need(
+                prior.is_dir() and prior.resolve() == root.resolve() / src,
+                "invalid atlas directory",
+            )
+            if action == "spatial":
+                return atlas.query(prior, args["query"])
+            for p in prior.rglob("*"):
+                need(
+                    not p.is_symlink()
+                    and p.resolve() == root.resolve() / p.relative_to(root)
+                    and (p.is_dir() or p.stat().st_nlink == 1),
+                    "invalid cache entry",
+                )
+            doc = json.loads(atlas.readfile(prior / "scene.json"))
+        else:
+            need(action == "atlas", "query an atlas directory")
+            doc = json.loads(source(root, src))
+        output = ident(args["output"])
+        result = assemble(
+            cli,
+            root,
+            doc,
+            root / output,
+            reuse=prior,
+            notify=notify,
+            partition=args["request"],
+        )
+        return dict(result, output=output)
     if action == "nature" and "source" not in args:
         doc = {}
     elif action == "plan":
@@ -720,6 +804,10 @@ def execute(root, cli, name, args, notify=lambda *a: None):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "result"
             fmt = output.split(".")[-1]
+            need(
+                not (fmt == "vox" and doc.get("partitioned")),
+                "use voxelier_atlas for partitioned VOX files",
+            )
             result = assemble(cli, root, doc, dest, formats=[fmt], notify=notify)
             data = (
                 dest / ("overview.png" if fmt == "png" else "world." + fmt)
@@ -748,11 +836,16 @@ if __name__ == "__main__":
         type=Path,
         help="seeded landscape request, use - as scene to start empty",
     )
+    p.add_argument("--atlas", type=Path, help="partition request JSON")
+    p.add_argument("--spatial", type=Path, help="query JSON against an atlas directory")
     p.add_argument("--target")
     p.add_argument("--plan", action="store_true")
     p.add_argument("--check", action="store_true")
     a = p.parse_args()
     try:
+        if a.spatial:
+            print(json.dumps(atlas.query(a.scene, json.loads(a.spatial.read_bytes()))))
+            sys.exit(0)
         d = {} if a.nature and str(a.scene) == "-" else json.loads(a.scene.read_bytes())
         if a.plan and (a.stitch or a.route or a.network or a.nature):
             p.error("routing and stitching need compiled models, remove --plan")
@@ -772,6 +865,7 @@ if __name__ == "__main__":
                 a.jobs,
                 a.target,
                 check=a.check,
+                partition=json.loads(a.atlas.read_bytes()) if a.atlas else None,
                 landscape=json.loads(a.nature.read_bytes()) if a.nature else None,
                 network=json.loads(a.network.read_bytes()) if a.network else None,
                 routes=json.loads(a.route.read_bytes()) if a.route else None,

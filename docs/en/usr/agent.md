@@ -143,6 +143,21 @@ For voxelier_nature use each example as landscape and the previous scene as sour
 - A seed generates terrain profiles unless supplied as 26 integers each. coast and ridge specify X by Y (1–3 and 18–20), river specifies Y by X (10–14). Adjacent values differ by at most one. Each cell spans four voxels. Roads and land share these profiles. Arbitrary existing terrain is not sampled.
 - population covers only the new district at five residents per house. Keep the key, survey, links and scene.json boroughs metadata to append homes on reserved land inside the walls. Lack of frontage or model budget fails the build. See nature.urban for lot, facing, street, gates, roads, retained and reachable. Houses have solid interiors.
 
+### Partitioned worlds and spatial queries
+
+```sh
+python tools/world.py ramparts/scene.json atlas --atlas examples/atlas.json --reuse ramparts --voxelier ./voxelier
+python tools/world.py atlas --spatial examples/access.json
+python tools/world.py atlas/scene.json updated --atlas examples/local_edit.json --reuse atlas --voxelier ./voxelier
+```
+
+Single-file limits still apply in ordinary mode. Atlas mode accepts 4096 assets and 16,777,216 library voxels with the existing 32,768 node and 32 million instantiated voxel limits. Pass {} to partition a scene. Each region spans 128×128 voxels at full height. Rotated models are clipped at voxel boundaries. Each VOX page holds up to 256 models and 255 materials. Add the region origin in atlas.json to local coordinates. Use world.glb for the whole scene. The PNG overview is omitted above 16 megapixels.
+
+- voxelier_atlas takes source, output and request. Start with a project JSON filename, then pass a prior atlas directory name as source for reuse. Choose a fresh directory name for output. Define libraries by namespace and local prefab name. Reference namespace_name. Each region includes library.json for dependencies and spatial.json for footprints and semantic evidence.
+- Supply area as [x,y,width,depth]. Use put to add or replace standalone nodes, remove to delete them and generate for local nature requests. Both original and resulting bounds must fit. Compilation and VOX page reuse are hash-based. Validation, indexing and the combined GLB still process the whole world.
+- voxelier_spatial accepts a source directory and query such as `{"area":[1152,768,128,128],"kind":"building","limit":20}`. Use offset to paginate. Results use actual XY occupancy and identify instances. Tags override generator metadata, ports, naming and shape heuristics. Set tags by asset to road, building, terrain, water, vegetation, cloud or prop.
+- Include a second rectangle to in query to rank facing road edges by clearance, distance and grade. Previous links appear separately under surveyed. Validate proposed corridors with a route planner.
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_nature` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`
