@@ -179,3 +179,7 @@ The EVEngine build with Vulkan 1.1 and glslc includes `voxelier_live`. Keep it a
 ## Shared world editor
 
 Run `python tools/editor.py workspace Origin --voxelier build/Release/voxelier.exe --browser` for a local session with a complete Atlas. For joint editing, start the project MCP server and ask `voxelier_editor` to open Origin instead. Open its private URL in a local browser. See [controls and revision semantics](docs/en/usr/agent.md#shared-editor).
+
+### Jolt batch placement
+
+Use [Saltwind’s batch](examples/rigid_harbor.json) to simulate falling cargo and boulders, inspect three views and bake resting poses as individually editable voxel assets. See the [physics guide](docs/en/usr/agent.md#jolt-batch-placement).

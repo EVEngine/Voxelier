@@ -58,8 +58,13 @@ footer{grid-column:1/-1;line-height:1.7}kbd{color:white;background:#25323e;paddi
 <input id="copy" placeholder="Blank to drop original">
 <p><button id="drop" disabled>Preview drop from XYZ</button></p>
 </div>
+<details id="batchPanel"><summary style="cursor:pointer;color:var(--mint)">Jolt · Batch drop</summary>
+<label for="batch">Load batch JSON</label>
+<input type="file" id="batch" accept=".json">
+<p><button id="simulate" disabled>Simulate &amp; preview</button></p>
+</details>
 <div hidden id="proposal">
-<label>Gravity preview</label>
+<label id="physics">Gravity preview</label>
 <p id="landing" style="color:var(--mint);line-height:1.6;white-space:pre-line"></p>
 <div class="row"><button id="confirm">Confirm</button><button id="cancel" style="background:#a5b9cb">Cancel</button></div>
 </div>
@@ -83,12 +88,20 @@ function show(s){
  $('asset').textContent=s.node?.asset||'Pick an object in any view.';
  const p=s.placement;
  $('proposal').hidden=!p;
+ $('batchPanel').hidden=!!p;
  $('move').hidden=$('gravity').hidden=!!p;
  $('changes').disabled=!!p||!s.edited;
  $('drop').disabled=!s.selected;
  if(p){
+   $('physics').textContent=p.backend?'Jolt · Settled':'Gravity preview';
+   if(p.backend){
+     $('name').textContent=p.bodies.length+' rigid bodies';
+     $('asset').textContent='120 Hz · '+p.staticBoxes+' static boxes';
+     $('landing').textContent=p.author+' → '+p.output+'\n'+p.seconds.toFixed(2)+' s · '+p.ticks+' steps\n'+p.dynamicContacts+' body contact events\n'+p.bodies.filter(b=>b.adjustment.some(Boolean)||b.phase.some(Boolean)).length+' grid corrections';
+   }else{
    $('name').textContent=p.id;
    $('landing').textContent=p.author+' → '+p.output+'\nLanded at '+p.at.join(', ')+'\nFall '+p.fall+' voxels · '+p.contacts+'/'+p.footprint+' contacts\nStability margin '+p.margin.toFixed(2)+' voxels\nOn '+p.supports.join(', ');
+   }
  }
  $('save').disabled=!s.selected;
  const key=s.source+' / '+s.selected;
@@ -104,7 +117,7 @@ function show(s){
 }
 async function act(q){
  if(busy)return;
- busy=true;$('status').textContent=['move','drop'].includes(q.action)?'Validating…':'Rendering…';
+ busy=true;$('status').textContent=['move','drop','simulate'].includes(q.action)?'Validating…':'Rendering…';
  $('error').textContent='';
  $('save').disabled=true;
  try{
@@ -115,6 +128,14 @@ async function act(q){
  }catch(e){$('error').textContent=e.message;dirty=false;draft=state?.camera&&structuredClone(state.camera)}
  finally{$('save').disabled=!state?.selected;busy=false;$('status').textContent='● Shared session'}
 }
+$('batch').onchange=()=>$('simulate').disabled=!$('batch').files.length;
+$('simulate').onclick=async()=>{
+ if(!$('output').reportValidity())return;
+ try{
+   const batch=JSON.parse(await $('batch').files[0].text());
+   await act({action:'simulate',batch,output:$('output').value});
+ }catch(e){$('error').textContent=e.message}
+};
 $('drop').onclick=()=>{
  if(!$('move').reportValidity())return;
  act({action:'drop',id:state.selected,copy:$('copy').value||undefined,output:$('output').value,at:axes.map(a=>+$(a).value)});

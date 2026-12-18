@@ -348,3 +348,20 @@ python tools/placement.py workspace Origin cargo0_266 245 391 40 --copy Stack
 ```
 
 以每个占用体素等质量计算重心。逐列扫描至首次接触，以接触格顶面的凸包计算水平稳定余量 margin，单位为体素。重心投影在边界上或外侧时拒绝。contacts 和 footprint 分别表示接触列数与占用列数。Z=0 是世界底板。按 Atlas 分类拒绝水体和云层支撑。只判定当前物件在固定环境中的静态平衡，不模拟翻滚、反弹、浮力或下层承载破坏。
+
+### Jolt 批量投放
+
+EVEngine 构建通过其 eve_add_jolt 函数编译固定版本的双精度 Jolt，生成 voxelier_rigid。将它与 voxelier、voxelier_live 放在同一目录。单独模拟不需要 GPU。以下命令从完整的 Saltwind Origin 开始，输出名和轨迹文件名要未被占用。
+
+```powershell
+cmake --build build --config Release --target voxelier_rigid voxelier_live voxelier
+python tools/dynamics.py workspace Origin examples/rigid_harbor.json --voxelier build/Release/voxelier.exe --trace trace.json --output Baked
+python tools/rigid_replay.py workspace Origin trace.json examples/rigid_camera.json frames --voxelier build/Release/voxelier.exe
+```
+
+省略 --output 只求解并报告结果。编辑器里展开 Jolt · Batch drop，加载 examples/rigid_harbor.json，点击 Simulate & preview。Agent 可以在已打开的 voxelier_editor 会话中调用 simulate，传入最新 seq、新 output 和 batch 对象。检查 placement 及三视图后，用返回的 seq 调用 confirm 或 cancel。发布后搜索 Drop2 等实例可单独编辑。编辑器会将轨迹保存在新版本的 rigid.json。
+
+- area 为 [x,y,宽,深]，最大 128×128。预留滚动空间。library 为新资产库前缀。每次新增 1 至 64 个刚体，单个预制件各轴不超过 24 格。id 是新实例名，asset 是原场景资产名，at 是未旋转包围盒最小角的整数坐标。初始包围盒不允许互穿。
+- velocity 为格每秒，spin 为弧度每秒，mass 为千克，friction 为摩擦系数，bounce 为恢复系数。每格对应 0.2 米，世界负 Z 方向重力为 9.81 米每二次方秒。每秒求解 120 步。局部静态体素合并成盒，投放体采用凸包。云、水不提供支撑，没有浮力模拟。
+- 超出局部范围、20 秒仍未休眠、无法消除穿插或重心不稳定会拒绝烘焙。连续姿态以 10 Hz 采样并补录最后一帧，每个姿态依次为 XYZ 和四元数 XYZW。回放使用原始姿态。烘焙按最终朝向重新采样 RGB 体素，保留独立实例。phase 记录四分之一格的采样偏移，adjustment 记录各轴最多两格的位置修正。原资产的锚点和特殊材质不会自动转移。
+- 安装 MCP SDK、Playwright 和 Edge 后，可运行 python tests/editor_e2e.py build/Release/voxelier.exe workspace --rigid 验证人机协作、堆叠与单独编辑。

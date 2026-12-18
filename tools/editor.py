@@ -3,6 +3,7 @@
 import argparse
 import os
 import placement
+import dynamics
 import base64
 import json
 import math
@@ -218,10 +219,15 @@ class Session:
             self.stage.cleanup()
 
     def drop(self, q, actor):
-        require(self.selected and self.selected == q["id"], "select the object first")
-        report, patch = placement.plan(
-            self.scene, self.selected, q["at"], q.get("copy")
-        )
+        if q["action"] == "simulate":
+            report, patch, frames = dynamics.simulate(self.scene, self.cli, q["batch"])
+        else:
+            require(
+                self.selected and self.selected == q["id"], "select the object first"
+            )
+            report, patch = placement.plan(
+                self.scene, self.selected, q["at"], q.get("copy")
+            )
         output = world.ident(q["output"])
         require(not os.path.lexists(self.root / output), "version already exists")
         stage = tempfile.TemporaryDirectory(dir=self.root, prefix=".placement-")
@@ -236,10 +242,12 @@ class Session:
             )
             require(result.get("published"), str(result)[:300])
             draft = Scene(Path(stage.name), output)
-            require(
-                draft.nodes[report["id"]]["at"] == report["at"],
-                "placement was adjusted",
-            )
+            for name, node in patch["put"].items():
+                require(draft.nodes[name]["at"] == node["at"], "placement was adjusted")
+            if "bodies" in report:
+                (draft.folder / "rigid.json").write_bytes(
+                    atlas.pack(dict(batch=q["batch"], report=report, frames=frames))
+                )
         except Exception:
             stage.cleanup()
             raise
@@ -250,6 +258,15 @@ class Session:
         self.report = dict(report, output=output, author=actor)
         self.parent = result["revision"]["parents"][self.scene.name]
         box = draft.boxes[report["id"]]
+        if "bodies" in report:
+            for item in report["bodies"]:
+                box = union(box, draft.boxes[item["id"]])
+            target = [(a + b) / 2 for a, b in zip(*corners(box))]
+            size = max(b - a for a, b in zip(*corners(box)))
+            x, y, z = target
+            self.side_offset = [size * 1.4, 0, size * 0.88]
+            self.cam = camera([x + size * 0.4, y - size * 0.95, z + size * 1.1], target)
+            return
         self.focus(box)
         # Nearby buildings can hide a low object from the fixed east camera.
         # Pick from candidate cameras using the same voxel ray as the inspector.
@@ -332,7 +349,9 @@ class Session:
             if key not in self.views:
                 self.views[key] = View(sc.folder.parent, self.cli)
             q = dict(cam, atlas=sc.name)
-            if self.preview:
+            if self.preview and "bodies" in self.report:
+                pass
+            elif self.preview:
                 q["selection"] = corners(sc.boxes[self.report["id"]])
             elif self.selected:
                 q["selection"] = corners(sc.boxes[self.selected])
@@ -414,7 +433,7 @@ class Session:
                     not self.preview or op in ("camera", "confirm", "cancel"),
                     "confirm or cancel the pending drop first",
                 )
-                if op == "drop":
+                if op in ("drop", "simulate"):
                     self.drop(q, actor)
                 elif op == "confirm":
                     self.confirm()
@@ -475,7 +494,7 @@ class Session:
                     op == "camera" and actor == "Human" and self.seq % 5 != 0
                 )
             except Exception as exc:
-                if op in ("move", "drop", "confirm"):
+                if op in ("move", "drop", "simulate", "confirm"):
                     return dict(self.state(), previewError=str(exc))
                 raise
 
@@ -521,7 +540,7 @@ class Session:
                     return self.send_error(403)
                 try:
                     n = int(self.headers["Content-Length"])
-                    require(0 < n <= 8192, "invalid length")
+                    require(0 < n <= 65536, "invalid length")
                     response = session.command(json.loads(self.rfile.read(n)), "Human")
                 except Exception as exc:
                     return self.reply(409, atlas.pack(dict(error=str(exc)[:400])))

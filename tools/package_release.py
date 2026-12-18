@@ -32,7 +32,9 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copy2(Path("third_party")/dep, stage/dep.replace("/", "-"))
     if flavor == "engine":
         shutil.copy2(binary.with_name("voxelier_live" + binary.suffix), stage)
+        shutil.copy2(binary.with_name("voxelier_rigid" + binary.suffix), stage)
         engine = Path("third_party/EVEngine")
+        shutil.copy2(engine/"third-party/jolt/LICENSE", stage/"Jolt-license.txt")
         for path in engine.glob("LICENSE*"):
             shutil.copy2(path, stage/("EVEngine-" + path.name))
         shutil.copy2(engine/"third-party/glm/copying.txt", stage/"GLM-license.txt")

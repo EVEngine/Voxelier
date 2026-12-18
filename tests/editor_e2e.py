@@ -64,6 +64,68 @@ async def main():
                     await page.screenshot(path=out / (name + ".png"))
                     print(name, await page.locator("#source").inner_text(), flush=True)
 
+                if "--rigid" in sys.argv:
+                    batch = json.loads(Path("examples/rigid_harbor.json").read_bytes())
+                    s = await call(
+                        "simulate", seq=s["seq"], batch=batch, output="Baked"
+                    )
+                    p = s["placement"]
+                    assert (
+                        p["backend"] == "Jolt"
+                        and p["dynamicContacts"] > 0
+                        and p["ticks"] <= 2400
+                    )
+                    assert len(p["bodies"]) == 10 and all(
+                        b["margin"] > 0 for b in p["bodies"]
+                    )
+                    assert max(p["rotation"]) > 6 and max(p["horizontalTravel"]) > 5
+                    assert not (Path(tmp) / "Baked").exists()
+                    await until("!!state.placement")
+                    await shot("RigidPreview")
+                    await page.click("#confirm")
+                    await until("state.source==='Baked'")
+                    await shot("RigidBaked")
+                    sys.path.insert(0, str(Path("tools").resolve()))
+                    import placement
+                    from editor import Scene
+
+                    scene = Scene(Path(tmp), "Baked")
+                    for body in p["bodies"]:
+                        assert (
+                            placement.plan(scene, body["id"], body["at"])[0]["fall"]
+                            == 0
+                        )
+                    assert any(
+                        placement.plan(scene, b["id"], b["at"])[0]["supports"][
+                            0
+                        ].startswith("Drop")
+                        for b in p["bodies"]
+                    )
+                    shutil.copyfile(
+                        Path(tmp) / "Baked/rigid.json", out / "RigidTrace.json"
+                    )
+                    s = await call("state")
+                    s = await call("locate", seq=s["seq"], id="Drop8")
+                    s = await call(
+                        "move",
+                        seq=s["seq"],
+                        id="Drop8",
+                        at=[239, 411, 7],
+                        output="Reposition",
+                    )
+                    assert s["source"] == "Reposition" and s["node"]["at"] == [
+                        239,
+                        411,
+                        7,
+                    ]
+                    changed = Scene(Path(tmp), "Reposition")
+                    assert [
+                        n for n in scene.nodes if scene.nodes[n] != changed.nodes[n]
+                    ] == ["Drop8"]
+                    await until("state.source==='Reposition'")
+                    await shot("RigidEdited")
+                    await browser.close()
+                    return
                 await shot("EditorHarbor")
                 await page.keyboard.down("w")
                 await page.wait_for_timeout(230)

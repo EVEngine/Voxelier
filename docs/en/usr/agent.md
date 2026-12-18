@@ -344,3 +344,20 @@ After locate, pass the current seq to voxelier_editor. Inspect placement and the
 ```
 
 The object keeps its orientation and sweeps along negative Z to first contact. Each occupied voxel contributes equal mass. The projected center must lie strictly inside the convex hull of contact faces. Margin measures clearance to the closest hull edge in voxels. Contacts and footprint count supporting and occupied columns. Z=0 acts as the floor. Water and cloud supports are rejected by Atlas classification. This checks one body against static surroundings. Rolling, bounce, buoyancy and load transfer through the stack are outside the solver.
+
+### Jolt batch placement
+
+The EVEngine build uses eve_add_jolt to build its pinned double precision Jolt library. Keep voxelier_rigid beside the CLI and live renderer. Simulation works without a GPU. Start from the full Saltwind Origin with fresh output names.
+
+```powershell
+cmake --build build --config Release --target voxelier_rigid voxelier_live voxelier
+python tools/dynamics.py workspace Origin examples/rigid_harbor.json --voxelier build/Release/voxelier.exe --trace trace.json --output Baked
+python tools/rigid_replay.py workspace Origin trace.json examples/rigid_camera.json frames --voxelier build/Release/voxelier.exe
+```
+
+Omit --output for a dry run. In the shared editor open Jolt · Batch drop, load examples/rigid_harbor.json and click Simulate & preview. In an open voxelier_editor session use action simulate with current seq, a new output and the batch object. Review placement and the three PNGs. Call confirm or cancel with the returned seq. Locate Drop2 to edit it independently after publication. The editor saves the trace as rigid.json inside the new revision.
+
+- area is [x,y,width,depth] up to 128×128. Leave clearance for rolling. library names the new prefab collection. Each of 1–64 bodies specifies a fresh id, an existing asset up to 24 cells per axis and integer at for its unrotated minimum corner. Release boxes must be disjoint.
+- Optional velocity uses cells per second, spin uses radians per second, mass uses kilograms, friction sets the friction coefficient and bounce sets restitution. Each voxel spans 0.2 m. Gravity is 9.81 m/s² along negative Z. Jolt advances at 120 Hz with static merged boxes and convex dynamic hulls. Water and clouds provide no support. Buoyancy is outside this model.
+- Leaving the local area, failing to sleep within 20 seconds or failing contact and stability checks prevents publication. Replay samples continuous poses at 10 Hz plus the final step. Each pose contains XYZ and quaternion XYZW. Baking resamples RGB voxels into individual prefabs with orientation applied. See phase for quarter-cell sampling shifts and adjustment for integer offsets up to two cells per axis. Source anchors and special materials are not transferred.
+- With the MCP SDK, Playwright and Edge installed, run python tests/editor_e2e.py build/Release/voxelier.exe workspace --rigid for the shared workflow and independent edit regression.

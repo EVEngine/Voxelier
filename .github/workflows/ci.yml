@@ -79,7 +79,7 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release --target check_modules
       - run: cmake --build build --config Release --target voxelier_engine
-      - run: cmake --build build --config Release --target voxelier voxelier_live surface_tests model_tests studio_tests
+      - run: cmake --build build --config Release --target voxelier voxelier_live voxelier_rigid surface_tests model_tests studio_tests
       - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
       - name: Package and test extracted engine
         if: inputs.package_tag != ''
