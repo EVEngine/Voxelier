@@ -61,6 +61,21 @@ MCP 调用 voxelier_network，传入 source、新的 output JSON 和 network。k
 
 water 列出水面资产名。跨水段需要下方整格为水面，并能直线连接两岸。clearance 为预留净空，默认 4。colors 中的 main、branch、border、junction、deck、post 分别指定主干道、支路、路沿、路口、桥面和桥柱色号，从 1 开始。工具按四方向连接生成可编辑资产，并在编译后验证路面连通性。report.json 的 network 记录路线、路口、入口、桥跨和可达路面格数，方向掩码为东 1、北 2、西 4、南 8。重新规划时修改原请求，用 --reuse 引用上次输出。
 
+### 地形与分层道路
+
+基于上面的街区添加山地场景。highland/report.json 中可检查坡段逐排地高 sampledGround、高差 rise、净空、开挖实例、上下重叠格数和已验证的中心线格数。
+
+```sh
+python examples/harbor_heights.py streets/scene.json heights.json grade.json
+python tools/world.py heights.json highland --network grade.json --reuse streets --voxelier ./voxelier
+```
+
+在 voxelier_network 或 --network 请求中加入 terrain 即可选择分层模式。terrain.ground 列出可承托道路的资产名，terrain.excavate 只接受允许开挖的实例名。这些实例需要直接定义、没有旋转且使用盒体配方。开挖会为受影响的实例生成独立资产，保留原始配方。
+
+pitch 取 6 到 16 的偶数。clearance 含路面在内为 3 到 32 格。colors 中指定 main、border、ramp、stairs、tunnel、deck、post 的色号。入口可用有支撑的道路平台中心或 target 与 anchor 引用。XY 需对齐，Z 可不同。各入口都需参与连通的 links，例如 `{"from":"inn","to":"eastGate","mode":"foot"}`。默认 road 模式每个坡段允许升降 1 或 2 格。foot 模式还可使用升降 3 或 4 格的阶梯。转弯和汇合使用平地平台。
+
+按请求顺序在入口海拔范围内搜索，最多展开 75000 个状态。坡面横向每排需平整。编译后检查中心线路面、高差和净空，平面位置相同的不同高度不会自动连接。该验证不模拟桥梁承重或车辆动力学。
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

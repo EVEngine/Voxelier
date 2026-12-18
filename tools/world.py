@@ -4,6 +4,7 @@ import argparse
 import stitch
 import routing
 import streets
+import terrain
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -500,7 +501,8 @@ def assemble(
                 schedule = plan(doc, root)
                 placed = poses(doc, schedule["waves"])
             if network is not None:
-                doc, roadmap, extra = streets.solve(
+                planner = terrain if "terrain" in network else streets
+                doc, roadmap, extra = planner.solve(
                     doc, placed, models, network, columns, rotate, add, coord, ident
                 )
                 schedule = plan(doc, root)
@@ -516,7 +518,7 @@ def assemble(
                 models = dict(sorted(models.items()))
             report, chunks = validate(doc, placed, models)
             if network is not None:
-                streets.verify(roadmap, placed, models, columns)
+                planner.verify(roadmap, placed, models, columns)
                 report["network"] = roadmap
             if routes is not None:
                 report["routes"] = paths
@@ -561,7 +563,7 @@ edit = dict(source=S, output=S)
 READ_ONLY = {"voxelier_tasks", "voxelier_compose", "voxelier_validate_world"}
 SPECS = {
     "voxelier_network": (
-        "Build shared arterial roads, feeders, junctions and water crossings. Supply network {key,pitch,entrances,links,water,colors}. Write resolved JSON.",
+        "Build shared arterial roads, feeders, junctions and water crossings. Supply network {key,pitch,entrances,links,water,colors}. Add terrain {ground,excavate} for graded links {from,to,mode}. Write resolved JSON.",
         schema(**edit, network=O),
     ),
     "voxelier_route": (

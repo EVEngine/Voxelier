@@ -321,6 +321,88 @@ def network(root):
     print("Network rotated anchor, shared junctions, disconnected rollback passed")
 
 
+def elevation(root):
+    def solid(size):
+        x, y, z = size
+        return dict(size=size, boxes=[[0, 0, 0, x - 1, y - 1, z - 1, 1]])
+
+    doc = dict(
+        size=[40, 8, 20],
+        palette=["998877"],
+        assets=dict(hill=solid([8, 8, 9])),
+        nodes=dict(ridge=dict(asset="hill", at=[16, 0, 0])),
+    )
+    colors = dict.fromkeys(
+        ["main", "border", "ramp", "stairs", "tunnel", "deck", "post"], 1
+    )
+    req = dict(
+        key="rise",
+        pitch=8,
+        clearance=5,
+        colors=colors,
+        terrain=dict(ground=[]),
+        entrances=dict(a=[4, 4, 0], b=[36, 4, 0]),
+        links=[{"from": "a", "to": "b"}],
+    )
+    bad = root / "protected"
+    fails(lambda: w.assemble(cli, root, doc, bad, network=req), "no terrain path")
+    assert not bad.exists()
+    req["terrain"]["excavate"] = ["ridge"]
+    dest = root / "excavation"
+    result = w.assemble(cli, root, doc, dest, network=req)["network"]
+    assert result["counts"]["tunnel"] == 1 and result["verifiedSurfaceCells"] == 33
+    modified = json.loads((dest / "scene.json").read_bytes())
+    assert modified["assets"]["hill"] == doc["assets"]["hill"]
+    cut = modified["nodes"]["ridge"]["asset"]
+    assert modified["assets"][cut]["boxes"] == [[0, 0, 5, 7, 7, 8, 1]]
+    readback(dest)
+    doc["assets"]["hill"] = solid([8, 8, 4])
+    doc["nodes"]["ridge"]["at"] = [32, 0, 0]
+    req["terrain"] = dict(ground=["hill"])
+    req["entrances"]["b"][2] = 4
+    gentle = w.assemble(cli, root, doc, root / "gentle", network=req)["network"]
+    assert gentle["counts"]["ramp"] == 2 and not gentle["counts"].get("stairs")
+    req["links"] = [{"from": "b", "to": "a", "mode": "foot"}]
+    steep = w.assemble(cli, root, doc, root / "steep", network=req)["network"]
+    assert steep["counts"]["stairs"] == 1
+    print(
+        "Protected excavation, retained roof, graded road and reverse stair checks passed"
+    )
+
+
+def disconnected_crossing(root):
+    # Two straight roads cross at (20,20), but there is no way to change decks.
+    doc = dict(
+        size=[40, 40, 24],
+        palette=["d9c296"],
+        assets=dict(bank=dict(size=[8, 8, 8], boxes=[[0, 0, 0, 7, 7, 7, 1]])),
+        nodes=dict(
+            south=dict(asset="bank", at=[16, 0, 0]),
+            north=dict(asset="bank", at=[16, 32, 0]),
+        ),
+    )
+    req = dict(
+        key="cross",
+        pitch=8,
+        clearance=5,
+        terrain=dict(ground=["bank"]),
+        colors=dict.fromkeys(
+            ["main", "border", "ramp", "stairs", "tunnel", "deck", "post"], 1
+        ),
+        entrances=dict(
+            west=[4, 20, 0], east=[36, 20, 0], north=[20, 36, 8], south=[20, 4, 8]
+        ),
+        links=[{"from": "west", "to": "east"}, {"from": "south", "to": "north"}],
+    )
+    dest = root / "crossing"
+    fails(
+        lambda: w.assemble(cli, root, doc, dest, network=req),
+        "disconnected terrain entrances",
+    )
+    assert not dest.exists()
+    print("Independent overpass and underpass do not create a false junction")
+
+
 def harbor(root):
     scene = root / "port.json"
     subprocess.run([sys.executable, repo / "examples/harbor.py", scene], check=True)
@@ -395,6 +477,40 @@ def harbor(root):
             if tile["mask"] & (1 << i)
         }
     print("Harbor network", graph["counts"], graph["reachable"], "entrances")
+    heights, grade = root / "heights.json", root / "grade.json"
+    subprocess.run(
+        [
+            sys.executable,
+            repo / "examples/harbor_heights.py",
+            net / "scene.json",
+            heights,
+            grade,
+        ],
+        check=True,
+    )
+    raised = root / "raised"
+    design = json.loads(heights.read_bytes())
+    spec = json.loads(grade.read_bytes())
+    elevation_report = w.assemble(cli, root, design, raised, net, network=spec)
+    topo = elevation_report["network"]
+    assert (
+        topo["reachable"] == len(spec["entrances"])
+        and topo["crossings"] > 0
+        and topo["excavated"] == ["ridge"]
+    )
+    assert all(topo["counts"][k] > 0 for k in ("viaduct", "tunnel", "ramp", "stairs"))
+    assert any(len(set(tile.get("sampledGround", []))) > 1 for tile in topo["tiles"])
+    instances = readback(raised)["instances"]
+    overlap = [tile for tile in topo["tiles"] if tile["center"][:2] == (1124, 564)]
+    assert {tile["center"][2] for tile in overlap} == {7, 19}
+    assert all(instances[tile["key"]]["asset"] for tile in overlap)
+    print(
+        "Highland",
+        topo["counts"],
+        topo["crossings"],
+        topo["verifiedSurfaceCells"],
+        "verified cells",
+    )
     island, routes = root / "island.json", root / "routes.json"
     subprocess.run(
         [
@@ -444,5 +560,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stitching(Path(tmp))
     routing(Path(tmp))
     network(Path(tmp))
+    elevation(Path(tmp))
+    disconnected_crossing(Path(tmp))
     if "--harbor" in sys.argv:
         harbor(Path(tmp))

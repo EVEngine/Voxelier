@@ -61,6 +61,19 @@ Call voxelier_network with source, fresh output JSON and network. Set key to a u
 
 List water asset IDs under water. A crossing requires full water coverage below the deck and straight access to both banks. clearance reserves vertical space above the ground, default 4. Set colors with one-based palette IDs for main, branch, border, junction, deck and post. The planner uses cardinal directions, generates editable assets from the final neighbor masks, and verifies the compiled surface. The network section in report.json lists paths, junctions, entrances, bridge spans and surface reachability. Network masks use east 1, north 2, west 4, south 8. To replan, edit the original request and use the earlier output with --reuse.
 
+### Terrain and separated levels
+
+Extend the streets example with a hillside district. Open highland/report.json to inspect the sampledGround arrays, rise per grade, clearance, excavation list, crossing cells and verified centerline count.
+
+```sh
+python examples/harbor_heights.py streets/scene.json heights.json grade.json
+python tools/world.py heights.json highland --network grade.json --reuse streets --voxelier ./voxelier
+```
+
+The presence of terrain selects elevation mode in voxelier_network and --network. Set terrain.ground to supporting asset IDs. Only explicit instance IDs in terrain.excavate can be cut. These must be unrotated box recipes outside templates. Excavation creates a separate asset for the affected instance. The original recipe stays available.
+
+Use an even pitch of 6 to 16, clearance of 3 to 32 cells including the road surface, and palette IDs under colors for main, border, ramp, stairs, tunnel, deck and post. Entrances are supported landing centers or target/anchor references with aligned XY positions and independent Z. All entrances must participate in a connected set of links. Example link `{"from":"inn","to":"eastGate","mode":"foot"}`. Road mode permits a one or two voxel rise per sloped tile. Foot mode additionally permits three or four using stairs. Turns and merges use level landings. Requests are processed in order within the endpoint elevation range, with a 75000 state budget. Transverse ground strips must be level. Compiled centerlines are checked for steps and headroom. Coincident XY coordinates at different heights create no connection. This geometric check does not simulate loads or vehicle physics.
+
 `--projects` MCP
 
 `voxelier_plan` → `voxelier_tasks` → `voxelier_prefab` → `voxelier_anchor` → `voxelier_place` → `voxelier_snap` → `voxelier_stitch` → `voxelier_route` → `voxelier_network` → `voxelier_compose` → `voxelier_validate_world` → `voxelier_overview` → `voxelier_export_world`

@@ -119,7 +119,15 @@ async def sdk(root):
             colors=dict.fromkeys(["main","branch","border","deck","post","junction"],1))
         city=await world_call("network",source="lane.json",output="city.json",network=request)
         assert city["network"]["reachable"]==2 and city["network"]["verifiedSurfaceCells"]>0
-        print("All thirteen world SDK tools passed")
+        terraces=dict(size=[24,8,12],palette=["987654"],assets=dict(bank=dict(
+            size=[8,8,2],boxes=[[0,0,0,7,7,1,1]])),nodes=dict(high=dict(asset="bank",at=[16,0,0])))
+        await world_call("plan",brief=terraces,output="bank.json")
+        terrain=dict(key="hill",pitch=8,entrances=dict(a=[4,4,0],b=[20,4,2]),
+            links=[{"from":"a","to":"b"}],terrain=dict(ground=["bank"]),
+            colors=dict.fromkeys(["main","border","ramp","stairs","deck","post","tunnel"],1))
+        hill=await world_call("network",source="bank.json",output="hill.json",network=terrain)
+        assert hill["network"]["counts"]["ramp"]==1 and hill["network"]["reachable"]==2
+        print("All thirteen world SDK tools and terrain network passed")
         reply=await c.call_tool("voxelier_batch",demo,progress_callback=progress)
         assert not reply.isError, reply
         assert [e[0] for e in events]==[0,1,2,3] and events[-1][-1]=="committed", events
