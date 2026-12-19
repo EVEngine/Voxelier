@@ -139,6 +139,11 @@ if(VOXELIER_WITH_EVENGINE AND Vulkan_FOUND AND TARGET Vulkan::glslc)
 endif()
 
 if(VOXELIER_WITH_EVENGINE)
+    # The EVEngine ExternalProject configures later, but Jolt is needed now.
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrepareEngineDependencies.cmake"
+        WORKING_DIRECTORY "${engine}"
+        COMMAND_ERROR_IS_FATAL ANY)
     include("${engine}/third-party/cmake/Jolt.cmake")
     eve_add_jolt()
     add_executable(voxelier_rigid src/rigid.cpp)
