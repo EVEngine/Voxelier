@@ -1,0 +1,26 @@
+{
+  "source": "Origin",
+  "output": "East",
+  "request": {
+    "action": "edit",
+    "author": "east",
+    "patch": {
+      "area": [
+        1152,
+        768,
+        128,
+        128
+      ],
+      "put": {
+        "signal7": {
+          "asset": "channel_beacon7",
+          "at": [
+            1191,
+            835,
+            1
+          ]
+        }
+      }
+    }
+  }
+}

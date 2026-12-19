@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<title>Saltwind · Voxelier Live</title>
+<style>
+body{background:#0d222b;color:#fdf6e8;font:16px system-ui;margin:5vh auto;width:min(94%,1100px)}
+header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+small{color:#8bdbcc;letter-spacing:.13em}img{width:100%;background:#17363e;image-rendering:pixelated}
+p{color:#b7cbd0}code{color:#fed796}
+</style>
+<header><h1>Saltwind</h1><small>VOXELIER &nbsp; / &nbsp; VULKAN PREVIEW</small></header>
+<img id="view" src="frame.png" alt="Waiting for the first rendered frame">
+<p>Watching <code>frame.png</code> · Edit <code>camera.json</code> to move the camera or select an Atlas revision.</p>
+<script>
+const view=document.querySelector("#view");
+function refresh(){
+  const next=new Image();
+  next.onload=()=>{view.src=next.src;setTimeout(refresh,400)};
+  next.onerror=()=>setTimeout(refresh,800);
+  next.src="frame.png?t="+Date.now();
+}
+refresh();
+</script></html>

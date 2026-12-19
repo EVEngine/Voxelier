@@ -13,6 +13,7 @@ void require(bool ok, const char *reason)
         throw std::runtime_error(reason);
 }
 constexpr unsigned limit = 1048576;
+constexpr unsigned documentLimit = 4 * limit;
 void dimensions(Point size)
 {
     for (auto x : size)
@@ -92,7 +93,8 @@ void write_pack(std::span<const Model> models, std::ostream &out)
     for (auto &m : models)
     {
         dimensions(m.size);
-        require(!m.cells.empty() && m.cells.size() <= limit - total, "invalid voxel count");
+        require(!m.cells.empty() && m.cells.size() <= limit && m.cells.size() <= documentLimit - total,
+                "invalid voxel count");
         total += unsigned(m.cells.size());
         require(colors == m.rgba && materials == m.materials, "PACK requires identical palettes");
         for (auto &[p, c] : m.cells)
@@ -185,7 +187,7 @@ Document read_document(std::istream &in)
         {
             require(pending && length >= 4, "missing SIZE");
             auto n = get(in);
-            require(n && n <= limit - total && length == 4 + 4 * n, "invalid XYZI");
+            require(n && n <= limit && n <= documentLimit - total && length == 4 + 4 * n, "invalid XYZI");
             auto &m = doc.models.back();
             for (unsigned i = 0; i < n; i++)
             {

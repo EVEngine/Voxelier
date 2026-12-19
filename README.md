@@ -87,8 +87,13 @@ Run `voxelier doctor` for build capabilities, `voxelier tools` for JSON schemas
 or `voxelier tools iterate` for one tool. Generate a client configuration with
 `python tools/mcp_server.py config --voxelier ./voxelier --root workspace`
 using an existing workspace. The optional Python launcher with `--projects` adds
-`voxelier_session`, `voxelier_batch` and `voxelier_search`. Supplying
-`--model` enables project tools and local CLIP (36 tools in total).
+`voxelier_session`, `voxelier_batch`, `voxelier_search` and eighteen world tools including `voxelier_stream` for [on-demand reads](examples/atlas_stream.json), `voxelier_revision` for [three-way merges](examples/atlas_merge.json), `voxelier_atlas` for [partitioned exports](examples/atlas.json), `voxelier_spatial` for [road access queries](examples/access.json), `voxelier_nature` for seeded landscapes, `voxelier_network` for shared streets, terraced roads, stairs, tunnels and overpasses, `voxelier_route` for obstacle-aware path planning and `voxelier_stitch` for automatic socket selection and rotation.
+See [Saltwind harbor](docs/en/usr/agent.md) for independent prefab builds, anchor placement and shared-mesh GLB and VOX scene export. Supplying
+`--model` enables project tools and local CLIP (50 tools in total).
+Extend Saltwind with [six biomes](examples/biomes.json), connected waterfalls, lakes, caves and habitat-specific resources via `--nature` or `voxelier_nature`. See the [agent guide](docs/en/usr/agent.md).
+
+Generate a [standalone valley](examples/valley.json) with `python tools/world.py - valley --nature examples/valley.json --voxelier ./voxelier`. See the [nature guide](docs/en/usr/agent.md#generate-natural-assets) for forest planting and Saltwind.
+
 Try [the batch example](examples/batch.json) with a copy of
 `examples/scenes/village.json` in a fresh workspace. See the Agent guide for setup and recovery.
 
@@ -166,3 +171,19 @@ cmake --build build/docs --target docs
 Open build/docs/html/index.html. CI runs the CPU suite on Linux, macOS and
 Windows, and the trimmed engine on Windows. Select GitHub Actions as the Pages
 source to enable publishing from main.
+
+## Live Atlas preview
+
+The EVEngine build with Vulkan 1.1 and glslc includes `voxelier_live`. Keep it alongside the CLI for MCP image feedback. See the [camera and streaming guide](docs/en/usr/agent.md#live-atlas) and [example camera](examples/camera.json).
+
+## Shared world editor
+
+Run `python tools/editor.py workspace Origin --voxelier build/Release/voxelier.exe --browser` for a local session with a complete Atlas. For joint editing, start the project MCP server and ask `voxelier_editor` to open Origin instead. Open its private URL in a local browser. See [controls and revision semantics](docs/en/usr/agent.md#shared-editor).
+
+### Jolt batch placement
+
+Use [Saltwind’s batch](examples/rigid_harbor.json) to simulate falling cargo and boulders, inspect three views and bake resting poses as individually editable voxel assets. See the [physics guide](docs/en/usr/agent.md#jolt-batch-placement).
+
+### Procedural scene effects
+
+Combine [building collapse, rubble, cargo and timber](examples/harbor_effects.json) in one seeded Jolt simulation. Follow the [Saltwind walkthrough](docs/en/usr/agent.md#procedural-physics-scenes) to inspect, publish and replay the result.

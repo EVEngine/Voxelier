@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 import workspace
+import world
 
 VISION = "voxelier_vision"
 GUIDE = """Start with voxelier_doctor and voxelier_files. All filenames are relative to the configured
@@ -113,11 +114,23 @@ async def serve(args, clip, status):
         if args.projects:
             guide += (" Use voxelier_session status to resume, voxelier_search to find assets, "
                       "and voxelier_batch with revision, steps and fresh outputs to edit. "
-                      "Bind step outputs with as and use @alias inside subsequent steps.")
-            for name, (desc, schema) in workspace.SPECS.items():
+                      "Bind step outputs with as and use @alias inside subsequent steps. "
+                      "For large layouts call voxelier_plan with size, assets and nodes, then voxelier_tasks. "
+                      "Use voxelier_validate_world before voxelier_export_world.")
+            for name, (desc, schema) in {**workspace.SPECS,**world.SPECS}.items():
                 tools.append(types.Tool(name=name, description=desc, inputSchema=schema,
-                    annotations=types.ToolAnnotations(readOnlyHint=name==workspace.SEARCH, destructiveHint=False,
-                        idempotentHint=name==workspace.SEARCH, openWorldHint=False)))
+                    annotations=types.ToolAnnotations(readOnlyHint=name==workspace.SEARCH or name in world.READ_ONLY, destructiveHint=False,
+                        idempotentHint=name==workspace.SEARCH or name in world.READ_ONLY, openWorldHint=False)))
+        live=editor=None
+        if status.get("liveExecutable"):
+            import editor as shared_editor
+            editor=shared_editor.Session(args.root,args.voxelier)
+            fields=world.schema(action="string",batch="object",source="string",seq="integer",id="string",copy="string",camera="object",query="string",at="array",output="string",eye="array",target="array",view="string",frame="integer",u="number",v="number")
+            fields["required"]=["action"]
+            tools.append(types.Tool(name="voxelier_editor",description="Shared local editor. open(source, optional camera with eye,target) once, share returned private URL with the user. state, frames, search(query). Supply current seq for changes (frame latest edit), locate(id), camera(eye,target), pick(view,frame,u,v normalized), move(id,at integer XYZ,output new revision). Gravity: drop with current seq, selected id, at integer release XYZ, output, optional copy (fresh instance name, required for anchored objects). For Jolt use simulate(seq,output,batch) with batch {area:[x,y,width,depth],library,bodies:[{id,asset,at:[x,y,z],velocity,spin,mass,friction,bounce}]}. Last five fields optional. Alternatively batch {area,library,seed,attempts,effects:[{kind,id,asset,at,count,strength}]}. Kinds rubble, cargo, logs or collapse. For collapse replace count with chunk and optionally replace asset and at with target to fracture a standalone instance. In preview use effect(seq,id) to inspect a group or omit id for all. New IDs only. For structural damage use simulate with batch {area,library,seed,attempts,structure:{members:{instanceId:{role,capacity?,weight?,impactLimit?}},hit:[x,y,z],radius,delay}}. Roles column/wall/beam/roof. Set impactLimit in N s on neighboring members to enable Jolt impact feedback. Inspect striker, impulse, peakImpulse and tick. Use picked world cell from pick. Inspect placement.structure for supports, loads, failure reasons and waves. Inspect placement and three views. Use confirm or cancel with updated seq. Images in perspective, plan, side order.",inputSchema=fields))
+            import live_preview
+            live=live_preview.Preview(args.root,live_preview.executable(args.voxelier))
+            tools.append(types.Tool(name="voxelier_live",description="Render a local Atlas source directory with a persistent Vulkan camera {eye,target,velocity,radius,detail,cpuBytes,gpuBytes}. Set follow to attach PNG previews to subsequent published revisions.",inputSchema=dict(world.schema(source="string",camera="object",follow="boolean"),required=["source","camera"])))
         server = Server("voxelier", version=hello.serverInfo.version, instructions=guide)
         lock = asyncio.Lock()
 
@@ -145,9 +158,13 @@ async def serve(args, clip, status):
 
         @server.call_tool(validate_input=False)
         async def invoke(name, arguments):
+            if editor and name=="voxelier_editor":
+                return await asyncio.to_thread(editor.invoke,types,arguments)
+            if live and name=="voxelier_live":
+                return await live.observe(types,arguments)
             if name == "voxelier_doctor" and not arguments:
                 return status
-            if args.projects and name in workspace.SPECS:
+            if args.projects and (name in workspace.SPECS or name in world.SPECS):
                 context = server.request_context
                 token = getattr(context.meta, "progressToken", None)
                 loop = asyncio.get_running_loop()
@@ -158,6 +175,15 @@ async def serve(args, clip, status):
                     future = asyncio.run_coroutine_threadsafe(emit(done,total,title), loop)
                     future.result(timeout=20)
                 try:
+                    if name in world.SPECS:
+                        result=await asyncio.to_thread(world.execute,args.root,args.voxelier,name,arguments,progress)
+                        if live and name in ("voxelier_revision","voxelier_atlas") and result.get("output"):
+                            try:
+                                await asyncio.to_thread(editor.follow,arguments["source"],result)
+                            except Exception as exc:
+                                result["editorError"]=str(exc)[:400]
+                            return await live.after(types,arguments["source"],result)
+                        return result
                     def apply_vision(stage, inputs):
                         isolated = argparse.Namespace(root=stage, voxelier=args.voxelier)
                         return direct(isolated, clip, inputs)[0]
@@ -196,7 +222,12 @@ async def serve(args, clip, status):
                     types.ImageContent(type="image", mimeType="image/png", data=png)])
 
         async with stdio_server() as (reader, writer):
-            await server.run(reader, writer, server.create_initialization_options())
+            try:
+                await server.run(reader, writer, server.create_initialization_options())
+            finally:
+                if live:
+                    await asyncio.to_thread(editor.close)
+                    await live.close()
 
 
 def main():
@@ -229,8 +260,11 @@ def main():
     if args.projects:
         try:
             import mcp
+            import live_preview
+            status["liveExecutable"]=live_preview.executable(args.voxelier).is_file()
+            status["toolCount"]+=2*int(status["liveExecutable"])
             sdk = True
-            status.update(projects=True, toolCount=status["toolCount"]+len(workspace.SPECS))
+            status.update(projects=True, toolCount=status["toolCount"]+len(workspace.SPECS)+len(world.SPECS))
         except ImportError:
             status["projectsDiagnostic"] = "Install mcp==1.30.0 for project tools"
     if sdk and args.model:

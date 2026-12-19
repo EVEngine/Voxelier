@@ -1,0 +1,32 @@
+{
+  "area": [
+    1152,
+    768,
+    128,
+    128
+  ],
+  "put": {
+    "signal5": {
+      "asset": "channel_beacon5",
+      "at": [
+        1194,
+        795,
+        1
+      ]
+    }
+  },
+  "generate": {
+    "key": "mist",
+    "area": [
+      1152,
+      768,
+      128,
+      128
+    ],
+    "clouds": {
+      "count": 2,
+      "altitude": 110
+    },
+    "seed": 7
+  }
+}

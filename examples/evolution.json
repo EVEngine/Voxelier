@@ -1,0 +1,33 @@
+{
+  "key": "delta",
+  "area": [
+    864,
+    1024,
+    160,
+    144
+  ],
+  "seed": 45,
+  "expand": true,
+  "mountains": {
+    "height": 14,
+    "peaks": 4
+  },
+  "biomes": {
+    "temperature": 48,
+    "moisture": 52,
+    "beachDepth": 4,
+    "evolution": {
+      "iterations": 5,
+      "catchment": 85,
+      "blend": 3,
+      "sites": [
+        "town",
+        "farm",
+        "port"
+      ]
+    }
+  },
+  "plants": {
+    "count": 78
+  }
+}

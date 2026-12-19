@@ -1,0 +1,139 @@
+{
+  "source": "TimberQuay",
+  "output": "QuayBooth",
+  "request": {
+    "action": "edit",
+    "author": "Builder",
+    "patch": {
+      "area": [
+        530,
+        511,
+        13,
+        4
+      ],
+      "libraries": {
+        "Booth": {
+          "Stand": {
+            "size": [
+              3,
+              3,
+              7
+            ],
+            "palette": [
+              "98643d",
+              "ffdc94"
+            ],
+            "boxes": [
+              [
+                0,
+                0,
+                0,
+                2,
+                2,
+                6,
+                1
+              ]
+            ]
+          },
+          "Crossbar": {
+            "size": [
+              13,
+              3,
+              2
+            ],
+            "palette": [
+              "623e30",
+              "ffdc94"
+            ],
+            "boxes": [
+              [
+                0,
+                0,
+                0,
+                12,
+                2,
+                1,
+                1
+              ]
+            ]
+          },
+          "Awning": {
+            "size": [
+              13,
+              4,
+              1
+            ],
+            "palette": [
+              "248b94",
+              "ffdc94"
+            ],
+            "boxes": [
+              [
+                0,
+                0,
+                0,
+                12,
+                3,
+                0,
+                1
+              ],
+              [
+                1,
+                0,
+                0,
+                2,
+                3,
+                0,
+                2
+              ],
+              [
+                5,
+                0,
+                0,
+                6,
+                3,
+                0,
+                2
+              ],
+              [
+                9,
+                0,
+                0,
+                10,
+                3,
+                0,
+                2
+              ]
+            ]
+          }
+        }
+      },
+      "put": {
+        "Stand": {
+          "asset": "Booth_Stand",
+          "at": [
+            535,
+            512,
+            7
+          ]
+        },
+        "Crossbar": {
+          "asset": "Booth_Crossbar",
+          "at": [
+            530,
+            512,
+            14
+          ]
+        },
+        "Awning": {
+          "asset": "Booth_Awning",
+          "at": [
+            530,
+            511,
+            16
+          ]
+        }
+      }
+    }
+  }
+}

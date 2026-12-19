@@ -25,6 +25,13 @@ target_link_libraries(voxelier PRIVATE voxelier_core)
 include(CTest)
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME world_workflow COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/world_test.py"
+        "$<TARGET_FILE:voxelier>")
+    add_test(NAME atlas_stream COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/stream_test.py"
+        "$<TARGET_FILE:voxelier>")
+    add_test(NAME structural_damage COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/structure_test.py")
+    add_test(NAME scene_effects COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/effects_test.py")
+    add_test(NAME gravity_placement COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/placement_test.py")
     add_test(NAME project_workflow COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/project.py"
         "$<TARGET_FILE:voxelier>")
     add_test(NAME creation_benchmark COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/benchmark.py"
@@ -98,5 +105,52 @@ if(BUILD_TESTING AND VOXELIER_WITH_EVENGINE)
     if(VOXELIER_TEST_GPU)
         add_test(NAME render_gpu COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/render.py"
             "$<TARGET_FILE:voxelier>" "${CMAKE_CURRENT_SOURCE_DIR}/examples/materials.nut" gpu)
+    endif()
+endif()
+
+if(VOXELIER_WITH_EVENGINE AND Vulkan_FOUND AND TARGET Vulkan::glslc)
+    set(live_modules "${engine}/src/modules")
+    set(live_engine "${engine}/src/engine")
+    add_executable(voxelier_live src/live.cpp src/live_mesh.cpp src/live_vk.cpp
+        "${live_modules}/voxel/GreedyMesher.cpp" "${live_modules}/voxel/CubeTypeRegistry.cpp"
+        "${live_engine}/common/Json.cpp" "${live_engine}/common/Status.cpp" "${live_engine}/common/Diagnostic.cpp"
+        "$<$<CONFIG:Debug>:${live_engine}/common/Result.cpp>" "${live_engine}/common/Value.cpp" "${live_engine}/cmdline/Sha256.cpp")
+    add_dependencies(voxelier_live voxelier_engine-configure)
+    target_compile_features(voxelier_live PRIVATE cxx_std_20)
+    target_compile_definitions(voxelier_live PRIVATE "$<$<NOT:$<CONFIG:Debug>>:ZEROERR_NO_ASSERT>")
+    target_include_directories(voxelier_live PRIVATE third_party "${engine}/external/zeroerr/include" "${live_modules}" "${live_engine}"
+        "${engine}/third-party/glm" "${CMAKE_CURRENT_BINARY_DIR}")
+    add_subdirectory("${engine}/external/zeroerr/src" live_zeroerr EXCLUDE_FROM_ALL)
+    target_link_libraries(voxelier_live PRIVATE Vulkan::Vulkan "$<$<CONFIG:Debug>:zeroerr>")
+    if(MSVC)
+        target_compile_options(voxelier_live PRIVATE /utf-8)
+    endif()
+    foreach(stage vert frag)
+        set(shader "${CMAKE_CURRENT_BINARY_DIR}/live_${stage}.inc")
+        add_custom_command(OUTPUT "${shader}" COMMAND Vulkan::glslc -O --target-env=vulkan1.1
+            -mfmt=num "${CMAKE_CURRENT_SOURCE_DIR}/src/live.${stage}" -o "${shader}"
+            DEPENDS "src/live.${stage}" VERBATIM)
+        target_sources(voxelier_live PRIVATE "${shader}")
+    endforeach()
+    if(BUILD_TESTING AND VOXELIER_TEST_GPU)
+        add_test(NAME live_runtime COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/live_test.py" "$<TARGET_FILE:voxelier_live>")
+        set_tests_properties(live_runtime PROPERTIES TIMEOUT 60)
+    endif()
+endif()
+
+if(VOXELIER_WITH_EVENGINE)
+    # The EVEngine ExternalProject configures later, but Jolt is needed now.
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrepareEngineDependencies.cmake"
+        WORKING_DIRECTORY "${engine}"
+        COMMAND_ERROR_IS_FATAL ANY)
+    include("${engine}/third-party/cmake/Jolt.cmake")
+    eve_add_jolt()
+    add_executable(voxelier_rigid src/rigid.cpp)
+    target_compile_features(voxelier_rigid PRIVATE cxx_std_20)
+    target_include_directories(voxelier_rigid PRIVATE third_party)
+    target_link_libraries(voxelier_rigid PRIVATE Jolt::Jolt)
+    if(BUILD_TESTING)
+        add_test(NAME rigid_stack COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/rigid_test.py" "$<TARGET_FILE:voxelier_rigid>")
     endif()
 endif()

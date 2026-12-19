@@ -1,0 +1,29 @@
+{
+  "key": "north",
+  "seed": 71,
+  "area": [
+    128,
+    1024,
+    448,
+    240
+  ],
+  "mountains": {
+    "height": 156,
+    "peaks": 6,
+    "snow": 99
+  },
+  "river": {
+    "mouth": 47,
+    "radius": 2,
+    "drop": 39
+  },
+  "plants": {
+    "count": 390
+  },
+  "clouds": {
+    "scale": 3,
+    "count": 6,
+    "altitude": 194
+  },
+  "expand": true
+}

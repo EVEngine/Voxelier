@@ -1,0 +1,53 @@
+{
+  "area": [
+    466,
+    460,
+    128,
+    128
+  ],
+  "library": "Quay",
+  "seed": 2,
+  "effects": [
+    {
+      "kind": "collapse",
+      "id": "House",
+      "target": "QuayHouse",
+      "chunk": 12,
+      "strength": 1.6
+    },
+    {
+      "kind": "rubble",
+      "id": "Stones",
+      "asset": "haven_boulder0",
+      "at": [
+        547,
+        556,
+        19
+      ],
+      "count": 6
+    },
+    {
+      "kind": "logs",
+      "id": "Timber",
+      "asset": "haven_deadwood0",
+      "at": [
+        528,
+        546,
+        16
+      ],
+      "count": 5
+    },
+    {
+      "kind": "cargo",
+      "id": "Freight",
+      "asset": "cargo0",
+      "at": [
+        557,
+        518,
+        19
+      ],
+      "count": 8
+    }
+  ],
+  "attempts": 6
+}
