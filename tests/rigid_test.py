@@ -51,3 +51,28 @@ print(
 rolling = cube(12)
 rolling["spin"] = [5, 0, 1]
 assert run(rolling)["rotation"][0] > 2
+
+
+# A falling cube strikes an initially held cube. Only the weak one releases.
+def impact(limit):
+    payload = dict(
+        feedback=True,
+        terrain=[[[0, 0, -0.5], [120, 120, 1]]],
+        bodies=[cube(14), dict(cube(6), held=True, impactLimit=limit)],
+    )
+    reply = [dict(index=1, tick=100, velocity=[0, 0, 0])]
+    data = subprocess.check_output(
+        [sys.argv[1]],
+        input=(json.dumps(payload) + "\n" + json.dumps(reply) + "\n").encode(),
+        timeout=30,
+    )
+    return [json.loads(line) for line in data.splitlines()]
+
+
+event, weak = impact(1)
+(strong,) = impact(10000)
+hit = event["hits"][0]
+assert 0 < event["tick"] < 100 and (hit["source"], hit["target"]) == (0, 1)
+assert hit["impulse"] > 1 and strong["peakImpulses"][1] >= 1
+assert abs(strong["frames"][-1]["poses"][1][2] - 6) < 0.01
+assert abs(weak["frames"][-1]["poses"][1][2] - 2) < 0.2

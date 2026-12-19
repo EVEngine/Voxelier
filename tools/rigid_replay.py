@@ -26,6 +26,9 @@ def replay(scene, trace, cam, cli, out):
         bodies, sources, removed, _ = structure.expand(
             scene, dict(batch, seed=trace["report"]["seed"]), model, terrain
         )
+        if trace["report"].get("feedback"):
+            removed = trace["report"]["removed"]
+            bodies = [s for s in bodies if s["effect"] in removed]
     elif "effects" in batch:
         from effects import expand
 

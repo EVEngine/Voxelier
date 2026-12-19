@@ -60,6 +60,58 @@ def boxes(grid):
     ]
 
 
+def ordinary(cli, static, bodies):
+    proc = subprocess.run(
+        [binary(cli)],
+        input=atlas.pack(dict(terrain=static, bodies=bodies)),
+        capture_output=True,
+        timeout=60,
+    )
+    if proc.returncode and b"did not sleep" in proc.stderr:
+        raise Unsettled("bodies still moving")
+    require(
+        proc.returncode == 0,
+        proc.stderr.decode(errors="replace")[-500:] or "Jolt failed",
+    )
+    return json.loads(proc.stdout)
+
+
+def interact(cli, payload, respond):
+    """One Jolt process per run. Exchange failure decisions between fixed steps."""
+    import threading
+    import tempfile
+
+    with tempfile.TemporaryFile() as errors, subprocess.Popen(
+        [binary(cli)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors
+    ) as process:
+        timer = threading.Timer(60, process.kill)
+        timer.start()
+        try:
+            message = payload
+            while True:
+                process.stdin.write(atlas.pack(message) + b"\n")
+                process.stdin.flush()
+                line = process.stdout.readline()
+                if not line:
+                    errors.seek(0)
+                    reason = errors.read().decode(errors="replace")[-500:]
+                    if "did not sleep" in reason:
+                        raise Unsettled("bodies still moving")
+                    raise ValueError(reason or "Jolt feedback timed out")
+                packet = json.loads(line)
+                if "hits" not in packet:
+                    require(
+                        process.wait() == 0 and packet.get("feedback"),
+                        "Jolt feedback unavailable, rebuild voxelier_rigid",
+                    )
+                    return packet
+                message = respond(packet)
+        finally:
+            timer.cancel()
+            if process.poll() is None:
+                process.kill()
+
+
 def terrain(sc, region, removed=(), clearance=None):
     l, b, r, t = region
     tiles = json.loads(atlas.readfile(sc.folder / "atlas.json"))["regions"]
@@ -238,7 +290,10 @@ def solve(sc, cli, batch):
         require(
             "effects" not in batch and "bodies" not in batch, "choose one batch type"
         )
-        specs, models, removed, graph = structure.expand(sc, batch, model, terrain)
+        context = {}
+        specs, models, removed, graph = structure.expand(
+            sc, batch, model, terrain, context
+        )
     elif "effects" in batch:
         from effects import expand
 
@@ -249,7 +304,8 @@ def solve(sc, cli, batch):
     require(isinstance(specs, list) and 1 <= len(specs) <= 64, "expected 1..64 bodies")
     prefix = world.ident(batch["library"])
     clearance = {} if ("effects" in batch or "structure" in batch) else None
-    grid, blocked = terrain(sc, region, removed, clearance)
+    feedback = any(s.get("held") for s in specs) and "structure" in batch
+    grid, blocked = terrain(sc, region, graph if feedback else removed, clearance)
     static = boxes(grid)
     static.append([[(l + r) / 2, (b + t) / 2, -0.5], [r - l, t - b, 1]])
     bodies = []
@@ -305,19 +361,44 @@ def solve(sc, cli, batch):
                 bounce=item.get("bounce", 0.12),
             )
         )
-    proc = subprocess.run(
-        [binary(cli)],
-        input=atlas.pack(dict(terrain=static, bodies=bodies)),
-        capture_output=True,
-        timeout=60,
-    )
-    if proc.returncode and b"did not sleep" in proc.stderr:
-        raise Unsettled("bodies still moving")
-    require(
-        proc.returncode == 0,
-        proc.stderr.decode(errors="replace")[-500:] or "Jolt failed",
-    )
-    run = json.loads(proc.stdout)
+    if feedback:
+        for body, spec in zip(bodies, specs):
+            body.update(
+                held=spec["held"],
+                impactLimit=graph[spec["effect"]].get("impactLimit", 0),
+            )
+        run = interact(
+            cli,
+            dict(terrain=static, bodies=bodies, feedback=True),
+            lambda packet: structure.respond(
+                packet,
+                specs,
+                graph,
+                context["evaluate"],
+                batch["structure"].get("delay", 18),
+            ),
+        )
+        removed = sorted(
+            (n for n, m in graph.items() if m["wave"] is not None),
+            key=lambda n: graph[n]["tick"],
+        )
+        for item, peak in zip(specs, run.pop("peakImpulses")):
+            state = graph[item["effect"]]
+            if item["held"] and "impactLimit" in state:
+                state["peakImpulse"] = max(peak, state.get("peakImpulse", 0))
+        timeline = sorted({graph[n]["tick"] for n in removed})
+        for name in removed:
+            graph[name]["wave"] = timeline.index(graph[name]["tick"])
+        grid, blocked = terrain(sc, region, removed, clearance)
+        keep = [i for i, s in enumerate(specs) if s["effect"] in removed]
+        specs = [specs[i] for i in keep]
+        for key in ("rotation", "horizontalTravel", "pathBounds"):
+            run[key] = [run[key][i] for i in keep]
+        for frame in run["frames"]:
+            frame["poses"] = [frame["poses"][i] for i in keep]
+    else:
+        run = ordinary(cli, static, bodies)
+    run.pop("peakImpulses", None)
     frames = run.pop("frames")
     poses = frames[-1]["poses"]
     for xy, mask in (clearance or {}).items():

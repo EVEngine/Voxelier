@@ -401,4 +401,18 @@ python tests/editor_e2e.py $cli workspace --structure
 - members 映射 1–64 个独立实例到 role（column、wall、beam、roof）、weight（默认体素数）与 capacity（默认 1e9）。单件每轴最多 24 格，单次最多释放 64 块。未列入的场景对象作为固定环境。
 - 半径 radius 为 0–32 格。球内有体素就判整个构件失效，半径决定切除范围。请把需要独立破坏的墙段拆开建模。完全抹除构件、未命中、初始失稳和循环支撑都会报错。
 - 按实际上下接触面积分配竖向荷载，用载荷中心和支撑凸包判断倾覆。检查 supports、baseline、load、lost、reason 和 wave。每轮间隔 delay 为 1–120 个 1/120 秒步长，默认 18。direction 为水平冲量方向，strength 大于 0 且不超过 2，调节碎片初速度。
-- 先推算失效顺序，再用 Jolt 模拟分批释放、碰撞和堆积。超载构件压碎底层。此近似没有材料应力求解，飞落碎块不会触发新的承重失效。
+- 先推算失效顺序，再用 Jolt 模拟分批释放、碰撞和堆积。超载构件压碎底层。默认不计算撞击引起的二次损伤。
+
+### 邻接结构的碰撞反馈
+
+从 TimberQuay 增建摊位，使用重新编译的 voxelier_rigid。
+
+```powershell
+python tools/world.py workspace --revision examples/quay_booth.json --voxelier $cli
+python tools/dynamics.py workspace QuayBooth examples/chain_booth.json --voxelier $cli --output BoothAfter --trace BoothTrace.json
+python tests/editor_e2e.py $cli workspace --feedback
+```
+
+将邻接建筑也列入 members。在可撞断的构件上设置 impactLimit（1e-6 至 1e9 N·s）。Jolt 在新接触时估算单个接触流形的法向冲量，达到阈值后，在同一次模拟内释放该构件、重算承重并安排后继失效。受击块沿法线获得近似初速度。已安排失效的构件不会重复触发。此模型没有材料应力或疲劳累积，多点同时碰撞的估算可能偏离实际值。
+
+用 placement.structure 检查 tick、striker、impulse 和 peakImpulse。对照试验仅把 Stand.impactLimit 从 4 改为 4000，比较相同 seed 下的横梁和棚顶。启用反馈时 64 个刚体的上限包含待命构件，易碎构件按最大边长 3 格预切分，未失效的实例保留原样。

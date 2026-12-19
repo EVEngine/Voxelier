@@ -9,6 +9,7 @@
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayerInterfaceTable.h>
 #include <Jolt/Physics/Collision/BroadPhase/ObjectVsBroadPhaseLayerFilterTable.h>
+#include <Jolt/Physics/Collision/EstimateCollisionResponse.h>
 #include <Jolt/Physics/Collision/ObjectLayerPairFilterTable.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
@@ -39,12 +40,37 @@ Vec3 vec(const Json &a, float limit = 20000) {
   return v;
 }
 struct Contacts : ContactListener {
+  struct Hit {
+    float impulse = 0;
+    size_t source = 0;
+    Vec3 normal = Vec3::sZero();
+  };
+  std::vector<float> limits, peaks;
+  std::vector<Hit> hits;
   int impacts = 0, pairs = 0;
-  void OnContactAdded(const Body &a, const Body &b, const ContactManifold &,
-                      ContactSettings &) override {
+  void OnContactAdded(const Body &a, const Body &b, const ContactManifold &m,
+                      ContactSettings &settings) override {
     ++impacts;
     if (a.IsDynamic() && b.IsDynamic())
       ++pairs;
+    if (!(a.IsDynamic() && b.IsKinematic()) &&
+        !(b.IsDynamic() && a.IsKinematic()))
+      return;
+    auto target = (a.IsDynamic() ? b : a).GetUserData();
+    if (!limits[target])
+      return;
+    CollisionEstimationResult estimate;
+    EstimateCollisionResponse(a, b, m, estimate, settings.mCombinedFriction,
+                              settings.mCombinedRestitution);
+    float impulse = 0;
+    for (auto &p : estimate.mImpulses)
+      impulse += p.mContactImpulse;
+    if (impulse > peaks[target])
+      peaks[target] = impulse;
+    if (impulse >= limits[target] && impulse > hits[target].impulse)
+      hits[target] = {
+          impulse, static_cast<size_t>((a.IsDynamic() ? a : b).GetUserData()),
+          a.IsDynamic() ? m.mWorldSpaceNormal : -m.mWorldSpaceNormal};
   }
 };
 Json simulate(const Json &q) {
@@ -82,6 +108,9 @@ Json simulate(const Json &q) {
   };
   std::vector<Release> releases;
   std::vector<BodyID> ids;
+  bool feedback = q.value("feedback", false);
+  listener.hits.resize(objects.size());
+  listener.peaks.resize(objects.size());
   for (auto &v : objects) {
     auto &points = v.at("points");
     check(points.is_array() && points.size() >= 4 && points.size() <= 8192,
@@ -108,6 +137,11 @@ Json simulate(const Json &q) {
     b.mMotionQuality = EMotionQuality::LinearCast;
     int tick = v.value("releaseTick", 0);
     check(tick >= 0 && tick <= 1200, "invalid release tick");
+    b.mUserData = ids.size();
+    bool held = feedback && v.value("held", false);
+    if (held)
+      tick = 2401;
+    listener.limits.push_back(held ? v.value("impactLimit", 0.f) : 0.f);
     releases.push_back({tick, b.mLinearVelocity, b.mAngularVelocity});
     if (tick) {
       b.mMotionType = EMotionType::Kinematic;
@@ -142,7 +176,7 @@ Json simulate(const Json &q) {
     bool pending = false;
     for (size_t i = 0; i < ids.size(); ++i) {
       const auto &release = releases[i];
-      if (release.tick > tick)
+      if (release.tick > tick && release.tick <= 2400)
         pending = true;
       if (tick && release.tick == tick) {
         bi.SetMotionType(ids[i], EMotionType::Dynamic, EActivation::Activate);
@@ -152,6 +186,34 @@ Json simulate(const Json &q) {
     check(sys.Update(1.f / 120, 1, &temp, &jobs) == EPhysicsUpdateError::None,
           "Jolt capacity exceeded");
     ++tick;
+    Json events = Json::array();
+    for (size_t i = 0; i < ids.size(); ++i) {
+      auto &h = listener.hits[i];
+      if (h.impulse > 0) {
+        events.push_back(
+            {{"target", i},
+             {"source", h.source},
+             {"impulse", h.impulse},
+             {"normal", {h.normal.GetX(), h.normal.GetY(), h.normal.GetZ()}}});
+        h = {};
+      }
+    }
+    if (!events.empty()) {
+      std::cout << Json{{"tick", tick}, {"hits", events}}.dump() << std::endl;
+      Json plan;
+      check(bool(std::cin >> plan) && plan.is_array(), "expected release plan");
+      for (auto &entry : plan) {
+        auto i = entry.at("index").get<size_t>();
+        auto &r = releases.at(i);
+        int when = entry.at("tick");
+        check(r.tick == 2401 && when >= tick && when < 2400,
+              "invalid feedback release");
+        r.tick = when;
+        r.linear = vec(entry.at("velocity"), 100) * unit;
+        listener.limits[i] = 0;
+        pending = true;
+      }
+    }
     bool active = pending;
     for (size_t i = 0; i < ids.size(); ++i) {
       auto id = ids[i];
@@ -177,6 +239,8 @@ Json simulate(const Json &q) {
         {a.GetX(), a.GetY(), a.GetZ(), b.GetX(), b.GetY(), b.GetZ()});
   }
   return {{"backend", "Jolt"},
+          {"feedback", feedback},
+          {"peakImpulses", listener.peaks},
           {"pathBounds", paths},
           {"hz", 120},
           {"ticks", tick},

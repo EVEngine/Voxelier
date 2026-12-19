@@ -103,7 +103,8 @@ function show(s){
      if(group && p.structure){
        const m=p.structure[group.id];
        button.textContent='#'+m.wave+' '+group.id+' · '+m.reason;
-       button.title='Load '+m.baseline.toFixed(1)+' → '+m.load.toFixed(1)+' / '+m.capacity+' · lost '+m.lost.join(', ');
+       if(m.striker)button.textContent+=' ← '+m.striker+' · '+m.impulse.toFixed(2)+' N·s';
+       button.title='Tick '+m.tick+' · Load '+m.baseline.toFixed(1)+' → '+m.load.toFixed(1)+' / '+m.capacity+' · lost '+m.lost.join(', ');
      }
      button.style.cssText='font-size:12px;background:#263947;color:#a3f1dd;text-transform:capitalize;';
      button.onclick=()=>act({action:'effect',id:group?.id});

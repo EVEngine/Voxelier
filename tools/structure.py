@@ -11,7 +11,7 @@ from placement import stability
 from world import ident
 
 
-def analyze(parts, foundation, hit, radius):
+def analyze(parts, foundation, hit, radius, context=None):
     """Return the original support graph and synchronous failure waves."""
     owners = {}
     centers = {}
@@ -74,6 +74,8 @@ def analyze(parts, foundation, hit, radius):
                     )
         return failures, loads
 
+    if context is not None:
+        context["evaluate"] = evaluate
     invalid, baseline = evaluate({})
     require(not invalid, "unstable before impact: " + str(invalid))
     struck = {n for pos, n in owners.items() if math.dist(pos, hit) <= radius}
@@ -108,7 +110,7 @@ def analyze(parts, foundation, hit, radius):
     }
 
 
-def expand(scene, batch, load, terrain):
+def expand(scene, batch, load, terrain, context=None):
     rule = batch["structure"]
     members = rule["members"]
     require(
@@ -151,10 +153,16 @@ def expand(scene, batch, load, terrain):
         node = scene.nodes[name]
         require("parent" not in node and "snap" not in node, "use standalone members")
         require(
-            spec.keys() <= {"role", "weight", "capacity"}
+            spec.keys() <= {"role", "weight", "capacity", "impactLimit"}
             and spec["role"] in ("column", "beam", "wall", "roof"),
             "invalid member specification",
         )
+        if "impactLimit" in spec:
+            limit = spec["impactLimit"]
+            require(
+                type(limit) in (int, float) and 1e-6 <= limit <= 1e9,
+                "invalid impactLimit",
+            )
         m = load(scene, node["asset"])
         require(max(m["size"]) <= 24, "split members longer than 24 voxels")
         x, y, z = node["at"]
@@ -173,18 +181,32 @@ def expand(scene, batch, load, terrain):
             cells=cells, role=spec["role"], weight=weight, capacity=capacity, model=m
         )
     foundation, _ = terrain(scene, area, members)
-    graph = analyze(parts, foundation, hit, radius)
+    graph = analyze(parts, foundation, hit, radius, context)
+    feedback = any("impactLimit" in spec for spec in members.values())
     bodies, models, removed = [], {}, []
     for name, state in graph.items():
-        if state["wave"] is None:
+        held = state["wave"] is None
+        if held and not feedback:
             continue
-        removed.append(name)
+        if not held:
+            removed.append(name)
         node = scene.nodes[name]
         rng = random.Random(str(batch.get("seed", 0)) + ":" + name)
         crushed = state["reason"] in ("impact", "overload")
-        step = 5 if crushed else 8 if state["role"] == "roof" else 24
-        state["tick"] = state["wave"] * delay
-        require(state["tick"] <= 1200, "decrease release delay")
+        step = (
+            5
+            if crushed
+            else (
+                3
+                if held and "impactLimit" in members[name]
+                else 8 if state["role"] == "roof" else 24
+            )
+        )
+        if not held:
+            state["tick"] = state["wave"] * delay
+            require(state["tick"] <= 1200, "decrease release delay")
+        if "impactLimit" in members[name]:
+            state["impactLimit"] = members[name]["impactLimit"]
         source = parts[name]["model"]
         if crushed:
             # Sever the directly hit cells. Buckling crushes one course at the foot.
@@ -224,7 +246,8 @@ def expand(scene, batch, load, terrain):
                     id=ident(name + "_part" + str(i)),
                     asset=key,
                     at=at,
-                    releaseTick=state["tick"],
+                    releaseTick=state.get("tick", 0),
+                    held=held,
                     velocity=velocity,
                     spin=spin,
                     friction=0.55,
@@ -239,5 +262,52 @@ def expand(scene, batch, load, terrain):
                     effect=name,
                 )
             )
-    require(len(bodies) <= 64, "more than 64 released fragments")
+    require(
+        len(bodies) <= 64, "more than 64 simulation fragments including held members"
+    )
     return bodies, models, removed, graph
+
+
+def respond(packet, specs, graph, evaluate, delay):
+    """Retire struck members, then redistribute loads across surviving contacts."""
+    broken = {k for k, v in graph.items() if v["wave"] is not None}
+    hits = {}
+    for event in packet["hits"]:
+        name = specs[event["target"]]["effect"]
+        if name not in broken and event["impulse"] > hits.get(name, {}).get(
+            "impulse", 0
+        ):
+            hits[name] = event
+    causes = dict.fromkeys(hits, "collision")
+    plan = []
+    tick = packet["tick"]
+    wave = 1 + max(graph[n]["wave"] for n in broken)
+    while causes:
+        for name, reason in sorted(causes.items()):
+            state = graph[name]
+            state.update(
+                reason=reason,
+                tick=tick,
+                wave=wave,
+                lost=sorted(broken.intersection(state["supports"])),
+            )
+            event = hits.get(name)
+            if event:
+                state.update(
+                    impulse=event["impulse"], striker=specs[event["source"]]["id"]
+                )
+            for i, item in enumerate(specs):
+                if item["effect"] != name:
+                    continue
+                velocity = [0] * 3
+                if event and i == event["target"]:
+                    speed = min(90, event["impulse"] / (0.2 * item["mass"]))
+                    velocity = [speed * v for v in event["normal"]]
+                plan.append(dict(index=i, tick=tick, velocity=velocity))
+        broken.update(causes)
+        causes, loads = evaluate(broken)
+        for name, load in loads.items():
+            graph[name]["load"] = load
+        wave += 1
+        tick += delay
+    return plan

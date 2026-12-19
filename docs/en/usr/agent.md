@@ -397,4 +397,18 @@ Use the picked world cell from voxelier_editor pick as batch.structure.hit or ch
 - Map 1–64 standalone instance IDs in members to role (column, wall, beam, roof), weight (default voxel count) and capacity (default 1e9). Limit each axis to 24 cells and the batch to 64 fragments. Unlisted objects remain fixed.
 - A sphere of radius 0–32 removes intersecting cells and retires each touched member from the bearing graph. Model independently breakable wall sections separately. Whole-member erasure, misses, initial instability and cyclic contacts are rejected.
 - Vertical reactions follow contact area. The resultant load center must stay inside the support hull. Inspect supports, baseline, load, lost, reason and wave. Set delay to 1–120 ticks at 120 Hz (default 18), horizontal direction and ejection strength in (0,2].
-- Failure waves are computed before Jolt handles timed release, collisions and settling. Overload crushes the bottom course. This approximation omits material stress and secondary structural damage from debris impacts.
+- Failure waves are computed before Jolt handles timed release, collisions and settling. Overload crushes the bottom course. Secondary damage is off by default.
+
+### Collision feedback across structures
+
+Start with TimberQuay and rebuild voxelier_rigid.
+
+```powershell
+python tools/world.py workspace --revision examples/quay_booth.json --voxelier $cli
+python tools/dynamics.py workspace QuayBooth examples/chain_booth.json --voxelier $cli --output BoothAfter --trace BoothTrace.json
+python tests/editor_e2e.py $cli workspace --feedback
+```
+
+Include neighboring structures in members and set impactLimit (1e-6 to 1e9 N·s) on vulnerable members. At contact onset Jolt estimates the normal impulse per manifold. Crossing the threshold releases the member, transfers approximate normal velocity to the struck fragment and redistributes loads within the same simulation. Already scheduled failures remain committed. Simultaneous contacts can affect estimates. No material stress or accumulated fatigue is modeled.
+
+Inspect tick, striker, impulse and peakImpulse in placement.structure. Compare Stand.impactLimit of 4 and 4000 with identical seed. The 64 body budget includes held members. Vulnerable members use chunks up to three cells per axis. Surviving instances are preserved.

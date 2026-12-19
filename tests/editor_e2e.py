@@ -7,10 +7,15 @@ from mcp.client.stdio import stdio_client
 async def main():
     out = Path(sys.argv[2]).resolve()
     with tempfile.TemporaryDirectory() as tmp:
+        feedback = "--feedback" in sys.argv
         source = (
-            "TimberQuay"
-            if "--structure" in sys.argv
-            else "GuildQuay" if "--effects" in sys.argv else "Origin"
+            "QuayBooth"
+            if feedback
+            else (
+                "TimberQuay"
+                if "--structure" in sys.argv
+                else "GuildQuay" if "--effects" in sys.argv else "Origin"
+            )
         )
         shutil.copytree(out / "Origin", Path(tmp) / "Origin")
         if source != "Origin":
@@ -71,11 +76,11 @@ async def main():
                     await page.screenshot(path=out / (name + ".png"))
                     print(name, await page.locator("#source").inner_text(), flush=True)
 
-                if "--structure" in sys.argv:
+                if feedback or "--structure" in sys.argv:
                     s = await call(
                         "camera",
                         seq=s["seq"],
-                        eye=[536.5, 508, 10.5],
+                        eye=[536.5, 516 if feedback else 508, 10.5],
                         target=[536.5, 521, 10.5],
                     )
                     await until("state.seq==" + str(s["seq"]))
@@ -85,10 +90,18 @@ async def main():
                     await ready()
                     s = await call("state")
                     assert s["picked"] == [536, 520, 10], s["picked"]
-                    for mode in ("panel", "column"):
+                    for mode in (
+                        ("strong", "weak") if feedback else ("panel", "column")
+                    ):
                         batch = json.loads(
-                            Path(f"examples/break_{mode}.json").read_bytes()
+                            Path(
+                                "examples/chain_booth.json"
+                                if feedback
+                                else f"examples/break_{mode}.json"
+                            ).read_bytes()
                         )
+                        if mode == "strong":
+                            batch["structure"]["members"]["Stand"]["impactLimit"] = 4000
                         s = await call(
                             "simulate", seq=s["seq"], batch=batch, output="After"
                         )
@@ -99,8 +112,16 @@ async def main():
                         )
                         await until("state.seq==" + str(s["seq"]))
                         await shot(mode + "Preview")
-                        if mode == "panel":
-                            assert p["removed"] == ["WestPanel"]
+                        if mode in ("panel", "strong"):
+                            if feedback:
+                                assert (
+                                    g["Stand"]["reason"] == "retained"
+                                    and len(p["removed"]) == 7
+                                )
+                                peak = g["Stand"]["peakImpulse"]
+                                seed = p["seed"]
+                            else:
+                                assert p["removed"] == ["WestPanel"]
                             s = await call("cancel", seq=s["seq"])
                             await until("!state.placement")
                     for i, (name, reason) in enumerate(
@@ -109,9 +130,29 @@ async def main():
                             ["impact", "overload", "unsupported", "tipping"],
                         )
                     ):
-                        assert g[name]["wave"] == i and g[name]["reason"] == reason
+                        assert g[name]["tick"] == i * 18 and g[name]["reason"] == reason
                     assert g["WestPost"]["baseline"] < 320 < g["WestPost"]["load"]
-                    assert len(p["removed"]) == 7
+                    if feedback:
+                        stand = g["Stand"]
+                        assert seed == p["seed"] and peak >= stand["impactLimit"]
+                        assert stand["reason"] == "collision" and stand[
+                            "striker"
+                        ].startswith("CenterPost_")
+                        assert stand["impulse"] >= stand["impactLimit"]
+                        assert g["Crossbar"]["tick"] == stand["tick"] + 18
+                        assert g["Awning"]["tick"] == stand["tick"] + 36
+                        assert len(p["removed"]) == 10
+                        assert (
+                            next(
+                                item
+                                for item in p["bodies"]
+                                if item["id"] == "Crossbar_part0"
+                            )["at"][2]
+                            < 14
+                        )
+                        print("Feedback", peak, stand)
+                    else:
+                        assert len(p["removed"]) == 7
                     s = await call("effect", seq=s["seq"], id="FrontBeam")
                     await until("state.seq==" + str(s["seq"]))
                     await ready()
