@@ -3,14 +3,18 @@
 #include "voxelier/model.hpp"
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <set>
 #include <sstream>
+#include <string>
 #include <thread>
+#include <type_traits>
 // PNG implementation shared with the orthographic view exporter.
 #define STBI_WRITE_NO_STDIO
 #include <stb/stb_image_write.h>
@@ -30,38 +34,66 @@ struct Tracer
 void cpuRender(const Scene &scene, Pixels &pixels, int samples)
 {
     std::atomic<int> row = 0;
-    std::vector<std::jthread> workers;
-    for (unsigned i = 0; i < std::clamp(std::thread::hardware_concurrency(), 1u, 24u); i++)
-        workers.emplace_back([&] {
-            Tracer tracer{scene.p, scene.grid, scene.data, 0};
-            int n = scene.p.dims.w;
-            for (int y = row++; y < n; y = row++)
-                for (int x = 0; x < n; x++)
-                {
-                    vec3 sum(0);
-                    int covered = 0;
-                    for (int s = 0; s < samples; s++)
+    std::vector<std::thread> workers;
+    auto join = [&] {
+        for (auto &worker : workers)
+            if (worker.joinable())
+                worker.join();
+    };
+    try
+    {
+        for (unsigned i = 0; i < std::clamp(std::thread::hardware_concurrency(), 1u, 24u); i++)
+            workers.emplace_back([&] {
+                Tracer tracer{scene.p, scene.grid, scene.data, 0};
+                int n = scene.p.dims.w;
+                for (int y = row++; y < n; y = row++)
+                    for (int x = 0; x < n; x++)
                     {
-                        sum += tracer.samplePixel(x, y, s);
-                        if (tracer.guide > 0)
-                            ++covered;
+                        vec3 sum(0);
+                        int covered = 0;
+                        for (int s = 0; s < samples; s++)
+                        {
+                            sum += tracer.samplePixel(x, y, s);
+                            if (tracer.guide > 0)
+                                ++covered;
+                        }
+                        if (scene.p.atmosphere.w > 0)
+                        {
+                            tracer.guide = float(covered) / samples;
+                            if (covered)
+                                sum *= float(samples) / covered;
+                        }
+                        pixels[y * n + x] = vec4(sum, tracer.guide);
                     }
-                    if (scene.p.atmosphere.w > 0)
-                    {
-                        tracer.guide = float(covered) / samples;
-                        if (covered)
-                            sum *= float(samples) / covered;
-                    }
-                    pixels[y * n + x] = vec4(sum, tracer.guide);
-                }
-        });
+            });
+    }
+    catch (...)
+    {
+        join();
+        throw;
+    }
+    join();
 }
 template <class T> T number(std::string_view value, T lo, T hi)
 {
     T v{};
-    auto result = std::from_chars(value.data(), value.data() + value.size(), v);
-    if (result.ec != std::errc{} || result.ptr != value.data() + value.size() || !(v >= lo && v <= hi))
-        throw std::runtime_error("invalid render value: " + std::string(value));
+    const char *begin = value.data();
+    const char *end = begin + value.size();
+    if constexpr (std::is_floating_point_v<T>)
+    {
+        std::string text(value);
+        char *parsed = nullptr;
+        errno = 0;
+        v = T(std::strtod(text.c_str(), &parsed));
+        if (parsed != text.c_str() + text.size() || errno == ERANGE || !std::isfinite(v) || !(v >= lo && v <= hi))
+            throw std::runtime_error("invalid render value: " + std::string(value));
+    }
+    else
+    {
+        auto result = std::from_chars(begin, end, v);
+        if (result.ec != std::errc{} || result.ptr != end || !(v >= lo && v <= hi))
+            throw std::runtime_error("invalid render value: " + std::string(value));
+    }
     return v;
 }
 struct Options
