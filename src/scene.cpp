@@ -1,4 +1,5 @@
 #include "scene.hpp"
+#include <algorithm>
 #include <set>
 #include <sstream>
 namespace voxelier
@@ -279,6 +280,79 @@ Assembly assemble(const Json &j)
     info["voxels"] = m.cells.size();
     info["size"] = m.size;
     return result;
+}
+std::string sceneGraph(const Json &j)
+{
+    auto assembled = assemble(j);
+    auto &parts = j.at("parts");
+    auto &layers = j.at("layers");
+    auto &items = j.at("instances");
+    require(items.size() <= 256, "scene graph supports at most 256 instances");
+    std::istringstream init("size(64,64,64);vx.palette();box(0,0,0,0,0,0,1);");
+    auto palette = script(init);
+    palette.cells.clear();
+    edit(palette, j, true);
+    std::map<std::string, Model> cache;
+    for (auto &[id, p] : parts.items())
+        cache[id] = buildPart(p, palette);
+    std::vector<Model> models;
+    std::vector<SceneLayer> graphLayers;
+    std::vector<SceneNode> nodes;
+    for (auto &layer : layers)
+        graphLayers.push_back({layer.at("name").get<std::string>(), !layer.value("visible", true)});
+    for (size_t layerIndex = 0; layerIndex < layers.size(); ++layerIndex)
+    {
+        auto label = layers[layerIndex].at("name").get<std::string>();
+        for (auto &[id, item] : items.items())
+        {
+            if (item.at("layer") != label)
+                continue;
+            Model part = cache.at(item.at("part").get<std::string>());
+            if (item.contains("edits"))
+                edit(part, item);
+            auto remap = item.value("remap", Json::object());
+            std::map<int, int> mapping;
+            for (auto &[k, v] : remap.items())
+                mapping[std::stoi(k)] = integer(v, 1, 255);
+            int turns = integer(item.value("turns", Json(0)), 0, 3);
+            auto rotate = [&](Point p) {
+                for (int i = 0; i < turns; ++i)
+                    p = {-p[1], p[0], p[2]};
+                return p;
+            };
+            Bounds local;
+            std::map<Point, int> rotated;
+            for (auto &[p, c] : part.cells)
+            {
+                auto q = rotate(p);
+                local.add(q);
+                rotated[q] = mapping.contains(c) ? mapping.at(c) : c;
+            }
+            Model baked;
+            baked.rgba = assembled.model.rgba;
+            baked.materials = assembled.model.materials;
+            baked.size = {1, 1, 1};
+            for (auto &[p, c] : rotated)
+            {
+                Point s{p[0] - local.lo[0], p[1] - local.lo[1], p[2] - local.lo[2]};
+                for (int i = 0; i < 3; ++i)
+                    baked.size[i] = std::max(baked.size[i], s[i] + 1);
+                baked.cells[s] = c;
+            }
+            auto at = point(item.at("at"), 0, 255);
+            SceneNode node;
+            node.name = id;
+            node.model = int(models.size());
+            node.layer = int(layerIndex);
+            for (int i = 0; i < 3; ++i)
+                node.translation[i] = at[i] + baked.size[i] / 2;
+            models.push_back(std::move(baked));
+            nodes.push_back(std::move(node));
+        }
+    }
+    std::ostringstream out;
+    write_scene(models, graphLayers, nodes, out);
+    return out.str();
 }
 Json analyze(Assembly &scene, int limit)
 {

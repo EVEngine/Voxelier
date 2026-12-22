@@ -1,5 +1,7 @@
 # Agent 原生创作 {#agent_zh}
 
+工作室主路径是配方或参考图、可编辑 JSON 场景、检查、渲染和导出。`voxelier scene` 写出扁平 VOX，`voxelier graph` 写出 MagicaVoxel 场景图。下文的 Saltwind、Atlas 和物理章节是可选世界工具。
+
 ## 拆分、独立建模与组装
 
 Agent 先把需求整理成布局 JSON。用以下命令生成港口示例。输出目录需使用新名称。tower 和 ship 两项可以在不同工作区并行运行。修改 port.json 后执行最后一行以复用未变化的模型。
@@ -235,7 +237,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-统一服务共 50 个工具。可选 tone 为 warm 或 cool。视觉工具返回 PNG、决策、评分和 reviewHoldout，只将最终 VOX 写入工作目录。若留出视角降分，先用 voxelier_preview 从其他角度复核。导出 GLB 时调用 voxelier_game，参数为 source、output、lod 0 与 rig 空数组。需要所有候选文件时见 @ref vision_zh 。权重缺失时 check 返回非零，服务仍可提供原生工具。配置文件包含本机路径，不要跨机器直接复用。
+统一服务共 51 个工具。可选 tone 为 warm 或 cool。视觉工具返回 PNG、决策、评分和 reviewHoldout，只将最终 VOX 写入工作目录。若留出视角降分，先用 voxelier_preview 从其他角度复核。导出 GLB 时调用 voxelier_game，参数为 source、output、lod 0 与 rig 空数组。需要所有候选文件时见 @ref vision_zh 。权重缺失时 check 返回非零，服务仍可提供原生工具。配置文件包含本机路径，不要跨机器直接复用。
 
 ## 运行和接入
 
@@ -246,7 +248,7 @@ voxelier build examples/courtyard.nut courtyard.vox
 voxelier mcp --root examples/scenes
 ```
 
-最后一条命令供 MCP 客户端启动。进程等待标准输入，每行一条 JSON-RPC。下例适用于使用 mcpServers 的客户端，请替换两个绝对路径。核心版有 28 个工具，启用 EVEngine 的版本共有 32 个。更多用法见 @ref pro_zh "专业体素创作"。
+最后一条命令供 MCP 客户端启动。进程等待标准输入，每行一条 JSON-RPC。下例适用于使用 mcpServers 的客户端，请替换两个绝对路径。核心版有 29 个工具，启用 EVEngine 的版本共有 33 个。更多用法见 @ref pro_zh "专业体素创作"。
 
 ```json
 {

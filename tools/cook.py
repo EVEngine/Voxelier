@@ -2,9 +2,22 @@
 import argparse
 import json
 from pathlib import Path
+import platform
 import subprocess
 import tempfile
 import uuid
+
+
+def default_target():
+    system = platform.system().lower()
+    machine = platform.machine().lower().replace("amd64", "x86_64").replace("aarch64", "arm64")
+    if system == "windows":
+        return "windows-x86_64-vulkan"
+    if system == "linux" and machine == "x86_64":
+        return "linux-x86_64-vulkan"
+    if system == "darwin" and machine == "arm64":
+        return "macos-arm64-vulkan"
+    return "windows-x86_64-vulkan"
 
 
 def main():
@@ -14,7 +27,7 @@ def main():
     parser.add_argument("--name", required=True, help="Stable globally unique project asset name")
     parser.add_argument("--voxelier", default="voxelier")
     parser.add_argument("--eve", default="eve")
-    parser.add_argument("--target", default="windows-x86_64-vulkan")
+    parser.add_argument("--target", default=default_target())
     parser.add_argument("--levels", type=int, choices=range(1, 6), default=3)
     parser.add_argument("--rig", type=Path)
     args = parser.parse_args()

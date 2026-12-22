@@ -2,7 +2,7 @@
 
 The CPU library sorts integer coordinates for deterministic output. Tests cover boundaries, malformed inputs, truncation and a cabin round trip.
 
-For integration install Git, CMake 3.24+, C++20, Python 3 and Vulkan SDK. Initial configuration needs network access.
+For integration install Git, CMake 3.24+, C++20, Python 3 and Vulkan SDK. Initial configuration needs network access. CI builds the core and trimmed engine on Windows, Linux and macOS. On Linux, install `glslc`, Vulkan headers and the X11/Wayland development packages used by the trimmed engine window module.
 
 ```sh
 git submodule update --init --recursive
@@ -24,5 +24,6 @@ Set Sun 0 and Sky 45. Capture a frame. Change both slots to Diffuse without
 moving the camera and compare the platform and doorway. Leave the source file unchanged.
 
 Observed on Windows with the official portable build. All 15 bundled examples passed
-inspect. This verifies model and material access only. py-vox-io 0.1 was used as
+inspect. `voxelier graph` writes instances, layers and baked rotations; CTest compares
+visible occupancy with the flattened export. py-vox-io 0.1 was used as
 an independent check and is not a runtime dependency.

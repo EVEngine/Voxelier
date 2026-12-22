@@ -1,5 +1,7 @@
 # Agent authoring {#agent_en}
 
+The studio path is recipe or reference, editable JSON scene, inspect, render and export. `voxelier scene` writes a flattened VOX. `voxelier graph` writes a MagicaVoxel scene graph. The Saltwind, Atlas and physics sections below are optional world tools.
+
 ## Split a world into independent modeling tasks
 
 The agent supplies a structural layout. Generate Saltwind with the commands below. Use fresh output names. Build the tower and ship on separate workers if desired. Edit port.json before the final command to rebuild changed assets.
@@ -233,7 +235,7 @@ python tools/mcp_server.py config --voxelier ./voxelier --root workspace --model
 {"source":"courier.png","output":"courier.vox","category":"character","goal":"A delivery robot with glowing eyes","edge":48,"rounds":2}
 ```
 
-This configuration exposes 50 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
+This configuration exposes 51 tools. Optional tone accepts warm or cool. The tool returns a PNG, scores, decisions and reviewHoldout, writing only the final VOX. If the held-out view regresses, inspect additional views with voxelier_preview. Export via voxelier_game with source, output, lod 0 and rig []. For full trial files see @ref vision_en . Missing weights cause check to exit nonzero while native tools remain available. Configs contain local absolute paths.
 
 ## Connect a client
 
@@ -244,7 +246,7 @@ voxelier build examples/courtyard.nut courtyard.vox
 voxelier mcp --root examples/scenes
 ```
 
-The last command waits for newline-delimited JSON-RPC on standard input. Adapt both absolute paths in this example for clients using mcpServers. The core build exposes 28 tools. EVEngine builds add preview, lighting, sheets and refinement for 32 total. See @ref pro_en for mesh and PNG exceptions.
+The last command waits for newline-delimited JSON-RPC on standard input. Adapt both absolute paths in this example for clients using mcpServers. The core build exposes 29 tools. EVEngine builds add preview, lighting, sheets and refinement for 33 total. See @ref pro_en for mesh and PNG exceptions.
 
 ```json
 {

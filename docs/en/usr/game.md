@@ -34,4 +34,4 @@ python tools/cook.py hills.vox Hills --name demo.hills --levels 3
 python tools/cook.py scout.vox Scout --name demo.scout --rig examples/rig.json --levels 1
 ```
 
-Stable UUIDs derive from the unique asset name and level. Each level runs import, validate, cook and validate. Successful jobs publish manifest.json, GLB, canonical .eva and platform .evpack files. The default target is windows-x86_64-vulkan. Use --target for another supported SDK target.
+Stable UUIDs derive from the unique asset name and level. Each level runs import, validate, cook and validate. Successful jobs publish manifest.json, GLB, canonical .eva and platform .evpack files. The default target follows the host: windows-x86_64-vulkan, linux-x86_64-vulkan or macos-arm64-vulkan. Use --target for another supported SDK target.

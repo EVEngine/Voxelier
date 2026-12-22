@@ -64,8 +64,8 @@ void usage()
            "         game source output.glb [lod [rig.json]]\n"
            "         voxelize mesh out.vox resolution solid|surface | animate clip.json frames.vox | sheet "
            "clip.json out.png view size columns\n"
-           "         mcp --root DIR | call TOOL args.json [--root DIR] | scene project.json output.vox | analyze "
-           "input.vox\n"
+           "         mcp --root DIR | call TOOL args.json [--root DIR] | scene project.json output.vox | graph "
+           "project.json output.vox | analyze input.vox\n"
            "         build recipe.nut output.vox | edit input.vox edit.nut output.vox\n"
            "         inspect input.vox | extract scene.vox index output.vox | pack output.vox a.vox b.vox ...\n";
 #ifdef VOXELIER_SURFACE
@@ -95,7 +95,7 @@ int main(int argc, char **argv)
 #endif
         if (cmd == "doctor" || cmd == "tools" || cmd == "project" || cmd == "cutout" || cmd == "reconstruct" ||
             cmd == "compare" || cmd == "correct" || cmd == "iterate" || cmd == "author" || cmd == "part" ||
-            cmd == "call" || cmd == "mcp" || cmd == "scene" || cmd == "analyze" || cmd == "reference" ||
+            cmd == "call" || cmd == "mcp" || cmd == "scene" || cmd == "graph" || cmd == "analyze" || cmd == "reference" ||
             cmd == "score" || cmd == "style" || cmd == "autorig" || cmd == "refine" || cmd == "game" ||
             cmd == "voxelize" || cmd == "animate" || cmd == "sheet" || cmd == "sprite")
             return agent(argc, argv);

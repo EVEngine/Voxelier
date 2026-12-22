@@ -13,6 +13,7 @@ struct Assembly
 };
 Json catalog();
 Assembly assemble(const Json &);
+std::string sceneGraph(const Json &);
 Json analyze(Assembly &, int removeLimit = 0);
 void require(bool condition, std::string message);
 int integer(const Json &, int low, int high);

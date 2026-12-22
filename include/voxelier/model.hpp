@@ -30,6 +30,22 @@ struct Document
 };
 Document read_document(std::istream &);
 void write_pack(std::span<const Model> models, std::ostream &);
+/// MagicaVoxel scene graph records written after the model list.
+struct SceneLayer
+{
+    std::string name;
+    bool hidden = false;
+};
+struct SceneNode
+{
+    std::string name;
+    int model = 0;
+    Point translation{};
+    int layer = 0;
+};
+/// Write VOX 200 with PACK models, transforms, shapes and layers.
+void write_scene(std::span<const Model> models, std::span<const SceneLayer> layers, std::span<const SceneNode> nodes,
+                 std::ostream &);
 /// Require a single model without side metadata for safe editing.
 Model read_vox(std::istream &);
 } // namespace voxelier

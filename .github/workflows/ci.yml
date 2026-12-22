@@ -58,8 +58,12 @@ jobs:
           if-no-files-found: error
 
   engine:
-    name: Trimmed EVEngine / Windows
-    runs-on: windows-2025
+    name: Trimmed EVEngine / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: '3'
@@ -68,7 +72,17 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
+      - name: Install Linux engine build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan-dev glslc vulkan-tools \
+            libx11-dev libxxf86vm-dev libxi-dev libxcursor-dev \
+            libxrandr-dev libxinerama-dev libxext-dev libxss-dev \
+            libgl1-mesa-dev libwayland-dev libxkbcommon-dev
       - name: Install Vulkan SDK
+        if: runner.os != 'Linux'
         uses: jakoch/install-vulkan-sdk-action@d17de7e2f5e50efb5d2123efed18497d3c58c533 # v1
         with:
           vulkan_version: ${{ vars.VULKAN_VERSION || '1.4.363.0' }}
