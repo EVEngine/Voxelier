@@ -2,7 +2,7 @@
 
 The CPU library sorts integer coordinates for deterministic output. Tests cover boundaries, malformed inputs, truncation and a cabin round trip.
 
-For integration install Git, CMake 3.24+, C++20, Python 3 and Vulkan SDK. Initial configuration needs network access. CI builds the core and trimmed engine on Windows, Linux and macOS. On Linux, install the `glslc` package.
+For integration install Git, CMake 3.24+, C++20, Python 3 and Vulkan SDK. Initial configuration needs network access. CI builds the core and trimmed engine on Windows, Linux and macOS. On Linux, install `glslc`, Vulkan headers and the X11/Wayland development packages used by the trimmed engine window module.
 
 ```sh
 git submodule update --init --recursive

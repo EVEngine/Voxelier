@@ -2,7 +2,7 @@
 
 核心库按整数坐标排序写出，保证相同配方输出相同字节。测试覆盖边界色号、坐标、截断、长度、非法数据和小屋往返。
 
-完整构建需要 Git、CMake 3.24+、C++20、Python 3、Vulkan SDK 与网络。CI 在 Windows、Linux 和 macOS 上编译核心与裁剪后的引擎。Linux 需安装 `glslc` 软件包。
+完整构建需要 Git、CMake 3.24+、C++20、Python 3、Vulkan SDK 与网络。CI 在 Windows、Linux 和 macOS 上编译核心与裁剪后的引擎。Linux 需安装 `glslc`、Vulkan 头文件，以及裁剪引擎窗口模块使用的 X11/Wayland 开发包。
 
 ```sh
 git submodule update --init --recursive

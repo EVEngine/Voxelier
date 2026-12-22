@@ -72,11 +72,15 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-      - name: Install Linux Vulkan tools
+      - name: Install Linux engine build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y --no-install-recommends libvulkan-dev glslc vulkan-tools
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan-dev glslc vulkan-tools \
+            libx11-dev libxxf86vm-dev libxi-dev libxcursor-dev \
+            libxrandr-dev libxinerama-dev libxext-dev libxss-dev \
+            libgl1-mesa-dev libwayland-dev libxkbcommon-dev
       - name: Install Vulkan SDK
         if: runner.os != 'Linux'
         uses: jakoch/install-vulkan-sdk-action@d17de7e2f5e50efb5d2123efed18497d3c58c533 # v1
