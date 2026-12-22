@@ -75,6 +75,10 @@ void exportVox(const Model &m, const fs::path &p)
     write_vox(m, stream);
     save(p, stream.str());
 }
+void exportVoxBytes(const fs::path &p, const std::string &bytes)
+{
+    save(p, bytes);
+}
 Assembly load(const fs::path &path)
 {
     if (path.extension() == ".json")
@@ -133,6 +137,9 @@ const std::map<std::string, Tool> tools = {
       ".json output.",
       {"source", "patch", "output"}}},
     {"voxelier_export", {"Flatten visible layers into a new MagicaVoxel .vox file.", {"source", "output"}}},
+    {"voxelier_graph",
+     {"Write a MagicaVoxel scene graph with instances, layers and baked rotations. Hidden layers stay in the file.",
+      {"source", "output"}}},
     {"voxelier_analyze",
      {"Find face-connected islands and singletons. Floating means disconnected from Z=0. Returns up to 128 bounds and "
       "owners.",
@@ -542,6 +549,17 @@ Json call(const fs::path &root, const std::string &id, const Json &a, std::strin
         exportVox(m, resolve(a.at("output"), ".vox"));
         return {{"size", m.size}, {"voxels", m.cells.size()}, {"output", a.at("output")}};
     }
+    if (id == "voxelier_graph")
+    {
+        auto bytes = sceneGraph(read(leaf(root, a.at("source"), ".json")));
+        save(leaf(root, a.at("output"), ".vox"), bytes);
+        std::istringstream stream(bytes);
+        auto doc = read_document(stream);
+        return Json{{"output", a.at("output")},
+                    {"models", doc.models.size()},
+                    {"metadataChunks", doc.metadata_chunks},
+                    {"version", doc.version}};
+    }
     auto path = resolve(a.at("source"));
     auto scene = load(path);
     if (id == "voxelier_score")
@@ -901,6 +919,19 @@ int agent(int argc, char **argv)
         auto scene = assemble(read(argv[2]));
         exportVox(scene.model, argv[3]);
         std::cout << scene.info.dump() << "\n";
+        return 0;
+    }
+    if (cmd == "graph" && argc == 4)
+    {
+        auto bytes = sceneGraph(read(argv[2]));
+        exportVoxBytes(argv[3], bytes);
+        std::istringstream stream(bytes);
+        auto doc = read_document(stream);
+        std::cout << Json{{"models", doc.models.size()},
+                          {"metadataChunks", doc.metadata_chunks},
+                          {"version", doc.version}}
+                         .dump()
+                  << "\n";
         return 0;
     }
     if (cmd == "analyze" && argc == 3)

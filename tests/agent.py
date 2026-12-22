@@ -47,7 +47,7 @@ def check():
     send(dict(jsonrpc="2.0", method="notifications/initialized"))
     assert request("ping") == {}
     listing = request("tools/list")["tools"]
-    assert len(listing) == 28 + 4 * render
+    assert len(listing) == 29 + 4 * render
     assert {"tools", "resources", "prompts"} <= hello["capabilities"].keys()
     assert request("resources/templates/list") == {"resourceTemplates":[]}
     for item in request("resources/list")["resources"]:
@@ -103,6 +103,8 @@ def check():
         tool("patch", source="a.json", output="bad.json", patch=bad, fail=True)
         assert not (root / "bad.json").exists()
     tool("export", source="a.json", output="a.vox")
+    graph = tool("graph", source="a.json", output="graph.vox")
+    assert graph["version"] == 200 and graph["models"] >= 1 and graph["metadataChunks"] >= 3
     run("scene", "a.json", "again.vox")
     assert tool("pack",sources=["a.vox","again.vox"],output="pair.vox")["models"] == 2
     assert [m["index"] for m in tool("models",source="pair.vox")["models"]] == [0,1]

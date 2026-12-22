@@ -46,9 +46,9 @@ jobs:
         with:
           pattern: voxelier-*
           merge-multiple: true
-      - name: Check four packages
+      - name: Check six packages
         run: |
-          test "$(find . -name '*.zip' | wc -l)" -eq 4
+          test "$(find . -name '*.zip' | wc -l)" -eq 6
           sha256sum *.zip > SHA256SUMS
           sha256sum -c SHA256SUMS
       - name: Publish only a verified pre-release

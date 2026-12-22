@@ -144,6 +144,144 @@ void write_vox(const Model &m, std::ostream &out)
 {
     write_pack({&m, 1}, out);
 }
+void write_scene(std::span<const Model> models, std::span<const SceneLayer> layers, std::span<const SceneNode> nodes,
+                 std::ostream &out)
+{
+    require(!models.empty() && models.size() <= 256, "expected 1..256 models");
+    require(!nodes.empty() && nodes.size() <= 256 && !layers.empty() && layers.size() <= 64, "invalid scene graph");
+    auto &colors = models.front().rgba;
+    auto &materials = models.front().materials;
+    auto dict = [&](std::ostream &bytes, std::initializer_list<std::pair<std::string, std::string>> items) {
+        put(bytes, unsigned(items.size()));
+        for (auto &[key, value] : items)
+            for (auto str : {&key, &value})
+            {
+                put(bytes, unsigned(str->size()));
+                bytes << *str;
+            }
+    };
+    auto chunk = [&](std::ostream &bytes, std::string_view id, const std::string &payload) {
+        bytes << id;
+        put(bytes, unsigned(payload.size()));
+        put(bytes, 0);
+        bytes << payload;
+    };
+    std::ostringstream records;
+    unsigned total = 0;
+    for (auto &m : models)
+    {
+        dimensions(m.size);
+        require(!m.cells.empty() && m.cells.size() <= limit && m.cells.size() <= documentLimit - total,
+                "invalid voxel count");
+        total += unsigned(m.cells.size());
+        require(colors == m.rgba && materials == m.materials, "scene requires identical palettes");
+        for (auto &[p, c] : m.cells)
+            cell(p, m.size, c);
+        std::ostringstream size, xyzi;
+        for (int x : m.size)
+            put(size, unsigned(x));
+        put(xyzi, unsigned(m.cells.size()));
+        for (auto &[p, c] : m.cells)
+        {
+            for (int x : p)
+                xyzi.put(char(x));
+            xyzi.put(char(c));
+        }
+        chunk(records, "SIZE", size.str());
+        chunk(records, "XYZI", xyzi.str());
+    }
+    std::ostringstream body;
+    if (models.size() > 1)
+    {
+        std::ostringstream pack;
+        put(pack, unsigned(models.size()));
+        chunk(body, "PACK", pack.str());
+    }
+    body << records.str();
+    records.str({});
+    records << body.str();
+    std::ostringstream root, group;
+    put(root, 0);
+    dict(root, {});
+    put(root, 1);
+    put(root, unsigned(-1));
+    put(root, unsigned(-1));
+    put(root, 1);
+    dict(root, {});
+    chunk(records, "nTRN", root.str());
+    put(group, 1);
+    dict(group, {});
+    put(group, unsigned(nodes.size()));
+    for (size_t i = 0; i < nodes.size(); ++i)
+        put(group, unsigned(2 + 2 * i));
+    chunk(records, "nGRP", group.str());
+    for (size_t i = 0; i < layers.size(); ++i)
+    {
+        require(!layers[i].name.empty() && layers[i].name.size() <= 64, "invalid layer name");
+        std::ostringstream layer;
+        put(layer, unsigned(i));
+        if (layers[i].hidden)
+            dict(layer, {{"_name", layers[i].name}, {"_hidden", "1"}});
+        else
+            dict(layer, {{"_name", layers[i].name}});
+        put(layer, unsigned(-1));
+        chunk(records, "LAYR", layer.str());
+    }
+    for (size_t i = 0; i < nodes.size(); ++i)
+    {
+        auto &node = nodes[i];
+        require(!node.name.empty() && node.name.size() <= 64, "invalid node name");
+        require(node.model >= 0 && size_t(node.model) < models.size(), "invalid node model");
+        require(node.layer >= 0 && size_t(node.layer) < layers.size(), "invalid node layer");
+        std::ostringstream trn, shp;
+        auto id = unsigned(2 + 2 * i);
+        put(trn, id);
+        dict(trn, {{"_name", node.name}});
+        put(trn, id + 1);
+        put(trn, unsigned(-1));
+        put(trn, unsigned(node.layer));
+        put(trn, 1);
+        auto translation = std::to_string(node.translation[0]) + " " + std::to_string(node.translation[1]) + " " +
+                           std::to_string(node.translation[2]);
+        dict(trn, {{"_t", translation}, {"_r", "4"}});
+        chunk(records, "nTRN", trn.str());
+        put(shp, id + 1);
+        dict(shp, {});
+        put(shp, 1);
+        put(shp, unsigned(node.model));
+        dict(shp, {});
+        chunk(records, "nSHP", shp.str());
+    }
+    std::ostringstream rgba;
+    for (auto c : colors)
+        put(rgba, c);
+    chunk(records, "RGBA", rgba.str());
+    for (auto &[id, fields] : materials)
+    {
+        require(id >= 1 && id <= 256 && fields.size() <= 64, "invalid MATL");
+        std::ostringstream data;
+        put(data, unsigned(id));
+        put(data, unsigned(fields.size()));
+        for (auto &[key, value] : fields)
+            for (auto str : {&key, &value})
+            {
+                require(str->size() <= 4096, "oversized MATL property");
+                put(data, unsigned(str->size()));
+                data << *str;
+            }
+        auto payload = data.str();
+        require(payload.size() <= 16384, "oversized MATL");
+        chunk(records, "MATL", payload);
+    }
+    auto payload = records.str();
+    out << "VOX ";
+    put(out, 200);
+    out << "MAIN";
+    put(out, 0);
+    put(out, unsigned(payload.size()));
+    out << payload;
+    require(bool(out), "VOX write failed");
+}
 Document read_document(std::istream &in)
 {
     Document doc;

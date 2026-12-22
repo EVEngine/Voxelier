@@ -34,4 +34,4 @@ python tools/cook.py hills.vox Hills --name demo.hills --levels 3
 python tools/cook.py scout.vox Scout --name demo.scout --rig examples/rig.json --levels 1
 ```
 
-脚本按资产名与 LOD 生成稳定 UUID。每级执行 import、validate、cook、validate。成功后生成 manifest.json、GLB、通用 .eva 及平台 .evpack。默认目标 windows-x86_64-vulkan，可用 --target 指定 SDK 支持的其他目标。资产名需在项目内保持唯一。
+脚本按资产名与 LOD 生成稳定 UUID。每级执行 import、validate、cook、validate。成功后生成 manifest.json、GLB、通用 .eva 及平台 .evpack。默认目标跟随当前平台：Windows 为 windows-x86_64-vulkan，Linux x86_64 为 linux-x86_64-vulkan，Apple Silicon 为 macos-arm64-vulkan。可用 --target 指定 SDK 支持的其他目标。资产名需在项目内保持唯一。

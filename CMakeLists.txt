@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Voxelier VERSION 0.1.1 LANGUAGES CXX)
+project(Voxelier VERSION 0.2.0 LANGUAGES CXX)
 option(VOXELIER_WITH_EVENGINE "Build the EVEngine rendering and voxel modules" ON)
 if(VOXELIER_WITH_EVENGINE)
     include(cmake/EVEngine.cmake)
@@ -58,6 +58,8 @@ if(BUILD_TESTING)
     add_test(NAME model COMMAND model_tests)
     add_test(NAME cabin COMMAND "${CMAKE_COMMAND}" "-Dcli=$<TARGET_FILE:voxelier>"
         "-Drecipe=${CMAKE_CURRENT_SOURCE_DIR}/examples/cabin.txt" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cabin.cmake")
+    add_test(NAME scene_graph COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/scene_graph.py"
+        "$<TARGET_FILE:voxelier>")
 endif()
 if(VOXELIER_WITH_EVENGINE)
     add_library(voxelier_surface STATIC src/surface.cpp)

@@ -6,8 +6,9 @@ for published binaries. CI checks pushes and pull requests on both branches.
 Development builds and pull requests provide a seven-day HTML preview
 in the Documentation workflow. Only `main` deploys the public site.
 
-Deterministic voxel art for coding agents and game developers. Build a small
-model from a text recipe, inspect it as JSON and export MagicaVoxel VOX 150.
+Agent-native voxel asset studio for game developers. Build a model from a text
+recipe or reference, inspect it as JSON, write a MagicaVoxel scene graph and
+export MagicaVoxel VOX 150 or GLB.
 
 [中文快速入门](docs/usr/start.md) · [Quick start](docs/en/usr/start.md) · [功能边界](docs/dev/scope.md) · [Roadmap](docs/en/dev/scope.md)
 
@@ -76,8 +77,8 @@ voxelier sheet examples/walk.json examples/ranger.png three-quarter 256 4
 ```
 
 Open examples/player.html after generating the atlas. The engine build exposes
-32 MCP tools including lighting and transparent sprites. The portable core
-provides 28. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
+33 MCP tools including lighting and transparent sprites. The portable core
+provides 29. Static glTF/GLB parsing uses [cgltf](third_party/cgltf/LICENSE).
 
 ## Agent workflow
 
@@ -89,7 +90,7 @@ or `voxelier tools iterate` for one tool. Generate a client configuration with
 using an existing workspace. The optional Python launcher with `--projects` adds
 `voxelier_session`, `voxelier_batch`, `voxelier_search` and eighteen world tools including `voxelier_stream` for [on-demand reads](examples/atlas_stream.json), `voxelier_revision` for [three-way merges](examples/atlas_merge.json), `voxelier_atlas` for [partitioned exports](examples/atlas.json), `voxelier_spatial` for [road access queries](examples/access.json), `voxelier_nature` for seeded landscapes, `voxelier_network` for shared streets, terraced roads, stairs, tunnels and overpasses, `voxelier_route` for obstacle-aware path planning and `voxelier_stitch` for automatic socket selection and rotation.
 See [Saltwind harbor](docs/en/usr/agent.md) for independent prefab builds, anchor placement and shared-mesh GLB and VOX scene export. Supplying
-`--model` enables project tools and local CLIP (50 tools in total).
+`--model` enables project tools and local CLIP (51 tools in total).
 Extend Saltwind with [six biomes](examples/biomes.json), connected waterfalls, lakes, caves and habitat-specific resources via `--nature` or `voxelier_nature`. See the [agent guide](docs/en/usr/agent.md).
 
 Generate a [standalone valley](examples/valley.json) with `python tools/world.py - valley --nature examples/valley.json --voxelier ./voxelier`. See the [nature guide](docs/en/usr/agent.md#generate-natural-assets) for forest planting and Saltwind.
@@ -101,7 +102,8 @@ Start `voxelier mcp --root <existing-project-directory>` as a stdio
 subprocess. Ask the client to call `voxelier_catalog` first, create a JSON
 scene, patch a named instance, analyze it, preview it in engine builds
 and export a flattened VOX. Keep the JSON to retain editable layers.
-Try `voxelier scene examples/scenes/village.json village.vox` and
+Try `voxelier scene examples/scenes/village.json village.vox`,
+`voxelier graph examples/scenes/village.json village-graph.vox` and
 `voxelier analyze village.vox` directly.
 
 CTest uses Python 3. For a separate SDK interoperability test install
@@ -141,7 +143,8 @@ transform selections, colour surfaces and quantize palettes. Use
 `emit(16,100,2)` for an emissive palette entry. MagicaVoxel 0.99.7.2
 recognizes the generated MATL properties. The engine-enabled CLI renders directly from the voxel grid.
 
-Read VOX 150/200, extract local models and write single models or PACK files.
+Read VOX 150/200, extract local models and write single models, PACK files or
+scene graphs.
 See the [command reference](docs/en/usr/start.md) for limits and the
 [VOX specification](https://github.com/ephtracy/voxel-model) for the format.
 The bundled Squirrel VM carries its [upstream notice](third_party/squirrel/COPYRIGHT).
@@ -168,22 +171,15 @@ cmake -S docs -B build/docs
 cmake --build build/docs --target docs
 ```
 
-Open build/docs/html/index.html. CI runs the CPU suite on Linux, macOS and
-Windows, and the trimmed engine on Windows. Select GitHub Actions as the Pages
-source to enable publishing from main.
+Open build/docs/html/index.html. CI runs the core and trimmed engine suites on
+Linux, macOS and Windows. Select GitHub Actions as the Pages source to enable
+publishing from main.
 
-## Live Atlas preview
+## Optional world tools
 
-The EVEngine build with Vulkan 1.1 and glslc includes `voxelier_live`. Keep it alongside the CLI for MCP image feedback. See the [camera and streaming guide](docs/en/usr/agent.md#live-atlas) and [example camera](examples/camera.json).
+Saltwind world generation, Atlas streaming, the shared editor and Jolt baking
+remain available. They are optional studio extras. See the [agent guide](docs/en/usr/agent.md).
 
-## Shared world editor
-
-Run `python tools/editor.py workspace Origin --voxelier build/Release/voxelier.exe --browser` for a local session with a complete Atlas. For joint editing, start the project MCP server and ask `voxelier_editor` to open Origin instead. Open its private URL in a local browser. See [controls and revision semantics](docs/en/usr/agent.md#shared-editor).
-
-### Jolt batch placement
-
-Use [Saltwind’s batch](examples/rigid_harbor.json) to simulate falling cargo and boulders, inspect three views and bake resting poses as individually editable voxel assets. See the [physics guide](docs/en/usr/agent.md#jolt-batch-placement).
-
-### Procedural scene effects
-
-Combine [building collapse, rubble, cargo and timber](examples/harbor_effects.json) in one seeded Jolt simulation. Follow the [Saltwind walkthrough](docs/en/usr/agent.md#procedural-physics-scenes) to inspect, publish and replay the result.
+The EVEngine build with Vulkan 1.1 and glslc includes `voxelier_live`. Keep it
+alongside the CLI for MCP image feedback. See the [camera and streaming guide](docs/en/usr/agent.md#live-atlas)
+and [example camera](examples/camera.json).
