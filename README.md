@@ -12,6 +12,71 @@ export MagicaVoxel VOX 150 or GLB.
 
 [中文快速入门](docs/usr/start.md) · [Quick start](docs/en/usr/start.md) · [功能边界](docs/dev/scope.md) · [Roadmap](docs/en/dev/scope.md)
 
+## Native JoVox-64 Robust verification
+
+The optional `voxelier_jovox` plugin loads the Robust F32 safetensors checkpoint
+and runs inside the EVEngine host. The validation uses two fixed 1024-channel
+condition tokens (sine and cosine, amplitude 0.001) and zero negative context.
+It runs all 30 blocks, 12 attention heads, two hierarchy levels, 72 sampling steps
+and up to eight cleanup steps with guidance 1.5 and greedy slot predictions.
+The sampler uses seed 0 with the native C++ random generator. This CPU path
+uses float32, EVEngine TF eager operators and OpenBLAS for matrix products.
+The generated asset contains single-color occupancy in the original XYZ grid.
+Use the image entry point below for DINOv3 conditioning.
+
+On Linux, use an EVEngine SDK with its matching `eve` executable and OpenBLAS
+development headers. From the Voxelier checkout:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+  -DVOXELIER_WITH_EVENGINE=OFF -DVOXELIER_WITH_JOVOX=ON -DEVEngine_DIR="$SDK/cmake"
+cmake --build build --target voxelier_jovox voxelier -j4
+export JOVOX_PLUGIN="$PWD/build/voxelier_jovox.so"
+export JOVOX_WEIGHTS="$PWD/model.safetensors" JOVOX_OUTPUT="$PWD/robust.vox"
+curl -fL --retry 3 -o "$JOVOX_WEIGHTS" \
+  'https://huggingface.co/xiangjuntang/JoVox-64/resolve/main/jovox64_robust/model.safetensors'
+echo "02269a361d68a612ff8d8297d945bae6751f7d5c9bbe8bdc6f1df6b3917f860c  $JOVOX_WEIGHTS" | sha256sum -c -
+OPENBLAS_NUM_THREADS=8 "$SDK/bin/eve" run --no-window \
+  -r "$PWD/examples/jovox/generate.nut" examples/jovox
+build/voxelier inspect "$JOVOX_OUTPUT"
+```
+
+`SDK` points to the SDK root. The build above uses the SDK for inference and
+the portable Voxelier CLI for inspection. Use a fresh output path. The plugin
+reads the emitted VOX back and checks every occupied coordinate before returning.
+The standalone point-embedding fixture runs with
+`eve run --no-window -r "$PWD/examples/jovox/main.nut" examples/jovox`.
+
+Model and algorithm sources: [JoVox-64 Robust weights](https://huggingface.co/xiangjuntang/JoVox-64/tree/main/jovox64_robust),
+[JoVox](https://github.com/yuyujunjun/JoVox/tree/ef8d3a2) and
+[TRELLIS.2](https://github.com/microsoft/TRELLIS.2/tree/5565d24).
+
+### Image conditioning and logit checks
+
+The native image entry accepts a prepared 512×512 RGBA PNG. Set `DINOV3_DIR`
+to an authorized local copy of `facebook/dinov3-vitl16-pretrain-lvd1689m`
+containing `config.json` and `model.safetensors`. The plugin decodes the PNG,
+performs the Robust alpha crop and normalization, and runs the 24-layer
+ViT-L/16 encoder to supply all 1029 tokens to JoVox. With the environment
+from the build example:
+
+```sh
+export JOVOX_IMAGE="$PWD/apple.png" JOVOX_OUTPUT="$PWD/apple.vox"
+"$SDK/bin/eve" run --no-window -r "$PWD/examples/jovox/image.nut" examples/jovox
+```
+
+For a fixed-feature diagnostic, create a scratch directory, set
+`JOVOX_TRACE_DIR` to its absolute path and run `generate.nut` with a fresh
+output path. The trace records positive and negative logits and model inputs
+at steps 1, 40 and 80, and compares guided versus zero-condition argmax at
+every reveal. The optional PyTorch oracle runs upstream JoVox with a CPU
+scaled-dot-product attention adapter. Supply an upstream checkout with its
+pinned TRELLIS.2 source in `third_party/TRELLIS.2`:
+
+```sh
+python tests/jovox_parity.py --jovox "$JOVOX_SOURCE" --weights "$JOVOX_WEIGHTS" --trace "$JOVOX_TRACE_DIR"
+```
+
 ## Optional visual feedback
 
 [视觉模型与艺术指导](docs/usr/vision.md) · [Offline CLIP art direction](docs/en/usr/vision.md)
@@ -183,3 +248,15 @@ remain available. They are optional studio extras. See the [agent guide](docs/en
 The EVEngine build with Vulkan 1.1 and glslc includes `voxelier_live`. Keep it
 alongside the CLI for MCP image feedback. See the [camera and streaming guide](docs/en/usr/agent.md#live-atlas)
 and [example camera](examples/camera.json).
+
+### Six-part rowing boat
+
+With the native plugin and weights configured, set `EVE_BIN` to the engine
+executable and run `bash examples/jovox/rowing-boat/generate.sh build/boat`.
+The script generates six 64³ grids from the six reference PNGs. Node.js colors
+and assembles the parts into a static VOX and a glTF scene with independent
+oarlock yaw and oar pitch joints. The example uses seed 0 and 16 sampling steps
+plus eight cleanup steps. Use a fresh output directory when changing inputs.
+
+[Download the six colored parts and assembled VOX and GLB](examples/jovox/rowing-boat/boat-models.zip)
+or [compare the assembly with the AI concept](examples/jovox/rowing-boat/comparison.png).
