@@ -1,0 +1,5 @@
+The native implementation in src/jovox adapts the JoVox-64 architecture
+and sampler from JoVox (ef8d3a2) and the attention and transformer block
+definitions from TRELLIS.2 (5565d24).
+https://github.com/yuyujunjun/JoVox
+https://github.com/microsoft/TRELLIS.2

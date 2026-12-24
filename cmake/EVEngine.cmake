@@ -7,7 +7,7 @@ endif()
 # EVEngine uses CMAKE_SOURCE_DIR for its own sources and dependency bootstrap.
 # Give it a separate CMake root while controlling the module graph here.
 include("${engine}/cmake/module_manifest.cmake")
-set(modules math graphics camera voxel procgen model3d asset_import asset_graphics)
+set(modules tensor math graphics camera voxel procgen model3d asset_import asset_graphics)
 foreach(name IN LISTS EVE_ALL_MODULES)
     if(EVE_MODULE_${name}_REQUIRED)
         list(APPEND modules "${name}")
